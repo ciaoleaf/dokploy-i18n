@@ -4,6 +4,7 @@
   </a>
   </br>
   </br>
+  <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
   <p>Join us on Discord for help, feedback, and discussions!</p>
   <a href="https://discord.gg/2tBnJ3jDJc">
     <img src="https://discordapp.com/api/guilds/1234073262418563112/widget.png?style=banner2" alt="Discord Shield"/>
@@ -13,6 +14,17 @@
 
 
 Dokploy is a free, self-hostable Platform as a Service (PaaS) that simplifies the deployment and management of applications, databases, and servers, for your team and for your AI agents.
+
+## 🌍 Internationalization (i18n) Fork
+
+This fork of [Dokploy/dokploy](https://github.com/Dokploy/dokploy) adds **non-invasive, plugin-mode i18n support** (currently `English` and `简体中文`, with live switching and minimal upstream diff for clean merges).
+
+- **Docker Image (`linux/amd64` & `linux/arm64`)**: `ghcr.io/ciaoleaf/dokploy-i18n:zh-cn`
+- **Switch an existing Dokploy instance**:
+  ```bash
+  docker service update --image ghcr.io/ciaoleaf/dokploy-i18n:zh-cn dokploy
+  ```
+- **Documentation**: [i18n Architecture & Upstream Sync](apps/dokploy/scripts/i18n/README.md) · [简体中文 README](README.zh-CN.md)
 
 ## ✨ Features
 
