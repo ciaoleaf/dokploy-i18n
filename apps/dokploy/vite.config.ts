@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { i18nAutoTranslate } from "./scripts/i18n/vite-plugin.ts";
 
 // Next inlines NEXT_PUBLIC_* at build time; components read them via process.env.
 const nextPublicEnv = () => {
@@ -34,6 +35,8 @@ const nextPublicEnv = () => {
 
 export default defineConfig(({ command }) => ({
 	plugins: [
+		// Wraps UI strings in t() at build time so the sources stay identical to upstream.
+		i18nAutoTranslate(),
 		// Dev runs Vite in middleware mode inside server/server.ts, where Start skips its SSR middleware by default.
 		tanstackStart({ vite: { installDevServerMiddleware: true } }),
 		react(),
