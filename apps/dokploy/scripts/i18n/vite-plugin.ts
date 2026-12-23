@@ -48,8 +48,8 @@ const applyAtomicPatch = (
  * Injects I18nProvider, SSR locale detection, and FallbackLanguageSwitcher into
  * src/routes/__root.tsx at build time so __root.tsx stays identical to upstream.
  */
-const patchRootRoute = (code: string): string =>
-	applyAtomicPatch(
+const patchRootRoute = (code: string): string => {
+	const core = applyAtomicPatch(
 		"__root.tsx",
 		code,
 		[
@@ -92,6 +92,23 @@ const patchRootRoute = (code: string): string =>
 			},
 		],
 	);
+
+	// Kept separate from core i18n injection so upstream changes to appCss links
+	// only degrade locale fonts rather than disabling I18nProvider.
+	return applyAtomicPatch(
+		"__root.tsx (fonts)",
+		core,
+		`import __i18nFontsCss from "~/i18n/fonts.css?url";`,
+		[
+			{
+				name: "appCss stylesheet link",
+				pattern: /\{\s*rel:\s*"stylesheet",\s*href:\s*appCss\s*\},/,
+				replacement:
+					'{ rel: "stylesheet", href: appCss },\n\t\t\t{ rel: "stylesheet", href: __i18nFontsCss },',
+			},
+		],
+	);
+};
 
 /**
  * Translates Zod validation error messages inside FormMessage without editing form.tsx.

@@ -1,23 +1,31 @@
 /**
  * Translation workflow helper (run inside apps/dokploy):
  *
- *   pnpm exec tsx scripts/i18n/extract.ts              # list untranslated keys
- *   pnpm exec tsx scripts/i18n/extract.ts --write      # append untranslated keys with "" to zh-CN.json
- *   pnpm exec tsx scripts/i18n/extract.ts --unused     # list catalog keys no longer found as literals
- *   pnpm exec tsx scripts/i18n/extract.ts --verify     # verify all transformed files and plugin anchors
- *   pnpm exec tsx scripts/i18n/extract.ts --dry <file> # print full transformed source of one file
+ *   pnpm exec tsx scripts/i18n/extract.ts                         # list untranslated keys (all non-default locales)
+ *   pnpm exec tsx scripts/i18n/extract.ts --locale zh-CN          # target a specific registered locale
+ *   pnpm exec tsx scripts/i18n/extract.ts --write                 # append untranslated keys with "" to target catalog(s)
+ *   pnpm exec tsx scripts/i18n/extract.ts --write --locale ja     # create/update locales/ja.json once registered in config.ts
+ *   pnpm exec tsx scripts/i18n/extract.ts --unused                # list catalog keys no longer found as literals
+ *   pnpm exec tsx scripts/i18n/extract.ts --verify                # verify all transformed files and plugin anchors
+ *   pnpm exec tsx scripts/i18n/extract.ts --dry <file>            # print full transformed source of one file
  *
  * An empty value means "not translated yet"; the UI falls back to English.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "@babel/parser";
+import {
+	DEFAULT_LOCALE,
+	isLocale,
+	LOCALES,
+	type Locale,
+} from "../../src/i18n/config.ts";
 import { analyze } from "./analyze.ts";
 import { transformWithI18n } from "./vite-plugin.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SRC = path.join(ROOT, "src");
-const CATALOG = path.join(SRC, "i18n/locales/zh-CN.json");
+const LOCALES_DIR = path.join(SRC, "i18n/locales");
 const EXCLUDED = /[\\/]src[\\/]i18n[\\/]|routeTree\.gen\.ts$/;
 
 const walk = (dir: string): string[] =>
@@ -31,8 +39,41 @@ const rel = (file: string) => path.relative(ROOT, file);
 const args = process.argv.slice(2);
 const has = (flag: string) => args.includes(flag);
 
-const readCatalog = () =>
-	JSON.parse(fs.readFileSync(CATALOG, "utf8")) as Record<string, string>;
+const catalogPath = (locale: Locale) => path.join(LOCALES_DIR, `${locale}.json`);
+
+const readCatalog = (locale: Locale): Record<string, string> => {
+	const file = catalogPath(locale);
+	if (!fs.existsSync(file)) return {};
+	return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, string>;
+};
+
+const resolveTargetLocales = (): Locale[] => {
+	const nonDefault = LOCALES.filter((code) => code !== DEFAULT_LOCALE);
+	const flagIndex = args.indexOf("--locale");
+	if (flagIndex === -1) return nonDefault;
+
+	const raw = args[flagIndex + 1];
+	if (!raw || raw.startsWith("--")) {
+		console.error(
+			`Error: --locale requires a value ("all" or one of: ${nonDefault.join(", ")})`,
+		);
+		process.exit(1);
+	}
+	if (raw === "all") return nonDefault;
+	if (!isLocale(raw)) {
+		console.error(
+			`Error: unknown locale "${raw}". Register it in src/i18n/config.ts first (available: ${nonDefault.join(", ")}).`,
+		);
+		process.exit(1);
+	}
+	if (raw === DEFAULT_LOCALE) {
+		console.error(
+			`Error: "${DEFAULT_LOCALE}" is the source locale and does not use a catalog file.`,
+		);
+		process.exit(1);
+	}
+	return [raw];
+};
 
 if (has("--dry")) {
 	const target = path.resolve(args[args.indexOf("--dry") + 1] ?? "");
@@ -66,9 +107,6 @@ for (const file of files) {
 	}
 }
 
-const catalog = readCatalog();
-const untranslated = [...found].filter(([key]) => !catalog[key]);
-
 if (has("--verify")) {
 	const injectionChecks: [string, string[]][] = [
 		[
@@ -77,6 +115,7 @@ if (has("--verify")) {
 				"__I18nProvider",
 				"__detectRequestLocale",
 				"__FallbackLanguageSwitcher",
+				"__i18nFontsCss",
 				"lang={__locale}",
 			],
 		],
@@ -106,22 +145,36 @@ if (has("--verify")) {
 			: `OK: transformed output of ${files.length} file(s) and ${injectionChecks.length} plugin anchor(s) verified`,
 	);
 	if (verifyFailures) process.exit(1);
-} else if (has("--unused")) {
-	const unused = Object.keys(catalog).filter((key) => !found.has(key));
-	console.log(unused.join("\n"));
-	console.log(
-		`\n${unused.length} key(s) not found as literals (keys built dynamically, e.g. t(variable), are expected here)`,
-	);
-} else if (has("--write")) {
-	for (const [key] of untranslated) catalog[key] = "";
-	const sorted = Object.fromEntries(
-		Object.entries(catalog).sort(([a], [b]) => a.localeCompare(b, "en")),
-	);
-	fs.writeFileSync(CATALOG, `${JSON.stringify(sorted, null, "\t")}\n`);
-	console.log(`Added ${untranslated.length} key(s) to ${rel(CATALOG)}`);
 } else {
-	for (const [key, where] of untranslated) console.log(`${where}\t${key}`);
-	console.log(
-		`\n${found.size} translatable string(s), ${untranslated.length} without a translation`,
-	);
+	const targetLocales = resolveTargetLocales();
+	for (const locale of targetLocales) {
+		const file = catalogPath(locale);
+		const catalog = readCatalog(locale);
+		const untranslated = [...found].filter(([key]) => !catalog[key]);
+
+		if (targetLocales.length > 1) {
+			console.log(`\n=== ${locale} (${rel(file)}) ===`);
+		}
+
+		if (has("--unused")) {
+			const unused = Object.keys(catalog).filter((key) => !found.has(key));
+			console.log(unused.join("\n"));
+			console.log(
+				`\n${unused.length} key(s) not found as literals (keys built dynamically, e.g. t(variable), are expected here)`,
+			);
+		} else if (has("--write")) {
+			fs.mkdirSync(LOCALES_DIR, { recursive: true });
+			for (const [key] of untranslated) catalog[key] = "";
+			const sorted = Object.fromEntries(
+				Object.entries(catalog).sort(([a], [b]) => a.localeCompare(b, "en")),
+			);
+			fs.writeFileSync(file, `${JSON.stringify(sorted, null, "\t")}\n`);
+			console.log(`Added ${untranslated.length} key(s) to ${rel(file)}`);
+		} else {
+			for (const [key, where] of untranslated) console.log(`${where}\t${key}`);
+			console.log(
+				`\n[${locale}] ${found.size} translatable string(s), ${untranslated.length} without a translation`,
+			);
+		}
+	}
 }

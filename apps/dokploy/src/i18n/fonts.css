@@ -1,0 +1,28 @@
+/*
+ * Locale-specific font stacks injected by the i18n Vite plugin after appCss.
+ * Placed in `@layer base` so it overrides upstream `body` font-family while
+ * preserving Tailwind v4 `@layer utilities` (e.g. `font-mono`).
+ *
+ * English ("en") and any locale without an explicit rule stay on upstream
+ * defaults. To customize another locale (e.g. ja, zh-TW, ko), add its own
+ * `html:lang(<locale>)` block below.
+ */
+
+@layer base {
+	html:lang(zh-CN) {
+		--font-sans:
+			"Inter Variable",
+			"Noto Sans SC",
+			"Noto Sans CJK SC",
+			"PingFang SC",
+			"Microsoft YaHei UI",
+			system-ui,
+			sans-serif;
+	}
+
+	/* Upstream styles.css hardcodes `body { font-family: "Inter Variable", sans-serif; }`. */
+	html:lang(zh-CN),
+	html:lang(zh-CN) body {
+		font-family: var(--font-sans);
+	}
+}

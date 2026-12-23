@@ -1,4 +1,4 @@
-import { setDefaultOptions } from "date-fns";
+import { type Locale as DateFnsLocale, setDefaultOptions } from "date-fns";
 import { zhCN as dateZhCN, enUS } from "date-fns/locale";
 import {
 	createContext,
@@ -15,6 +15,11 @@ import zhCN from "./locales/zh-CN.json";
 const CATALOGS: Record<Locale, Record<string, string>> = {
 	en: {},
 	"zh-CN": zhCN,
+};
+
+const DATE_FNS_LOCALES: Record<Locale, DateFnsLocale> = {
+	en: enUS,
+	"zh-CN": dateZhCN,
 };
 
 type TranslateParams = Record<string, unknown>;
@@ -51,9 +56,14 @@ export const translate = (
 export const tGlobal: TranslateFn = (key, params) =>
 	translate(activeLocale, key, params);
 
-const syncRuntimeLocale = (locale: Locale) => {
+/**
+ * Syncs client-side module globals (tGlobal fallback and date-fns default locale).
+ * Guarded to the browser so concurrent SSR requests never overwrite each other's locale.
+ */
+const syncClientRuntimeLocale = (locale: Locale) => {
+	if (typeof window === "undefined") return;
 	activeLocale = locale;
-	setDefaultOptions({ locale: locale === "zh-CN" ? dateZhCN : enUS });
+	setDefaultOptions({ locale: DATE_FNS_LOCALES[locale] ?? enUS });
 };
 
 interface I18nContextValue {
@@ -88,8 +98,8 @@ export function I18nProvider({
 	const [locale, setLocaleState] = useState<Locale>(initialLocale);
 	const [inlineCount, setInlineCount] = useState(0);
 
-	// Keep module-level fallback translator and date-fns locale in sync during render.
-	syncRuntimeLocale(locale);
+	// Keep client-side fallback translator and date-fns locale in sync during render.
+	syncClientRuntimeLocale(locale);
 
 	useEffect(() => {
 		setLocaleState(initialLocale);
