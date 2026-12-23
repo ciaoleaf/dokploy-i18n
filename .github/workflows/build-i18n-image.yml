@@ -2,7 +2,7 @@ name: Build Dokploy i18n Docker Image
 
 on:
   push:
-    branches: [feat/i18n-zh-cn]
+    branches: [i18n]
     paths-ignore:
       - "**/*.md"
   workflow_dispatch:
