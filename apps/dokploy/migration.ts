@@ -1,4 +1,5 @@
 import { dbUrl } from "@dokploy/server/db";
+import { runExtMigrations } from "@dokploy/server/ext/migrations";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
@@ -7,7 +8,8 @@ const sql = postgres(dbUrl, { max: 1 });
 const db = drizzle(sql);
 
 await migrate(db, { migrationsFolder: "drizzle" })
-	.then(() => {
+	.then(async () => {
+		await runExtMigrations(sql);
 		console.log("Migration complete");
 		sql.end();
 	})

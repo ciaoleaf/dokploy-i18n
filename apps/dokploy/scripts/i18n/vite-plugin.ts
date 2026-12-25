@@ -2,7 +2,7 @@ import type { Plugin } from "vite";
 import { analyze } from "./analyze.ts";
 
 const SRC = /[\\/]src[\\/].+\.tsx?$/;
-const EXCLUDED = /[\\/]src[\\/]i18n[\\/]|routeTree\.gen\.ts$/;
+const EXCLUDED = /[\\/]src[\\/](?:i18n|ext)[\\/]|routeTree\.gen\.ts$/;
 
 const ROOT_ROUTE = /[\\/]src[\\/]routes[\\/]__root\.tsx$/;
 const FORM_UI = /[\\/]src[\\/]components[\\/]ui[\\/]form\.tsx$/;

@@ -26,7 +26,7 @@ import { transformWithI18n } from "./vite-plugin.ts";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SRC = path.join(ROOT, "src");
 const LOCALES_DIR = path.join(SRC, "i18n/locales");
-const EXCLUDED = /[\\/]src[\\/]i18n[\\/]|routeTree\.gen\.ts$/;
+const EXCLUDED = /[\\/]src[\\/](?:i18n|ext)[\\/]|routeTree\.gen\.ts$/;
 
 const walk = (dir: string): string[] =>
 	fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

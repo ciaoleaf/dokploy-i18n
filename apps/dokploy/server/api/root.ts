@@ -1,4 +1,5 @@
 import { createTRPCRouter } from "../api/trpc";
+import { extRouters } from "./ext";
 import { adminRouter } from "./routers/admin";
 import { aiRouter } from "./routers/ai";
 import { applicationRouter } from "./routers/application";
@@ -73,6 +74,7 @@ import { volumeBackupsRouter } from "./routers/volume-backups";
  */
 
 export const appRouter = createTRPCRouter({
+	...extRouters,
 	admin: adminRouter,
 	application: applicationRouter,
 	backup: backupRouter,
