@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ProjectPage } from "~/components/dashboard/project/project-page";
+import { resolvePreferredEnvironmentId } from "~/ext";
 
 export const Route = createFileRoute("/_app/project/$projectId")({
 	validateSearch: (
@@ -23,10 +24,11 @@ export const Route = createFileRoute("/_app/project/$projectId")({
 		if (environments.length === 0) {
 			throw redirect({ to: "/projects" });
 		}
-		const environmentId =
-			environments.find((e) => e.environmentId === deps.environmentId)
-				?.environmentId ??
-			(environments.find((e) => e.isDefault) ?? environments[0])?.environmentId;
+		const environmentId = resolvePreferredEnvironmentId(
+			params.projectId,
+			environments,
+			deps.environmentId,
+		);
 		if (environmentId) {
 			await context.trpc.environment.one
 				.ensureData({ environmentId })

@@ -1,6 +1,7 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { HeaderSlot } from "~/components/layouts/header";
+import { useExtProjectEnvironmentId } from "~/ext";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { Canvas } from "./canvas";
@@ -41,11 +42,11 @@ export const ProjectPage = () => {
 			environments.some((e) => e.environmentId === search.environmentId))
 			? search.environmentId
 			: undefined;
-	const environmentId =
-		requestedEnvironmentId ??
-		(environments?.find((e) => e.isDefault) ?? environments?.[0])
-			?.environmentId ??
-		"";
+	const environmentId = useExtProjectEnvironmentId(
+		projectId,
+		environments,
+		requestedEnvironmentId,
+	);
 	const { data: environment } = api.environment.one.useQuery(
 		{ environmentId },
 		{ enabled: !!environmentId, refetchInterval: 5000 },

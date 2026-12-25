@@ -4,4 +4,8 @@ export {
 	ExtDeployServiceDialog,
 	isExtComposeDeployConfirm,
 } from "./deploy/deploy-service-dialog";
+export {
+	resolvePreferredEnvironmentId,
+	useExtProjectEnvironmentId,
+} from "./project/last-environment";
 export { ExtPatchTemplateDialog } from "./template/patch-template-dialog";
