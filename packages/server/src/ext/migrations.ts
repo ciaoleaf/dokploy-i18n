@@ -13,5 +13,18 @@ export const runExtMigrations = async (sql: Sql): Promise<void> => {
 			"enabled" boolean NOT NULL DEFAULT true,
 			"updatedAt" text NOT NULL
 		);
+
+		CREATE TABLE IF NOT EXISTS "ext_patch_template" (
+			"templateId" text PRIMARY KEY NOT NULL,
+			"organizationId" text NOT NULL REFERENCES "organization"("id") ON DELETE CASCADE,
+			"name" text NOT NULL,
+			"filePath" text NOT NULL DEFAULT '',
+			"content" text NOT NULL,
+			"variables" jsonb NOT NULL DEFAULT '[]'::jsonb,
+			"updatedAt" text NOT NULL
+		);
+
+		CREATE INDEX IF NOT EXISTS "ext_patch_template_org_idx"
+			ON "ext_patch_template" ("organizationId");
 	`);
 };

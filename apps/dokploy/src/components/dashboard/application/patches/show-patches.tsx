@@ -11,6 +11,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Switch } from "~/components/ui/switch";
+import { ExtPatchTemplateDialog } from "~/ext";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 import { EditPatchDialog } from "./edit-patch-dialog";
@@ -71,10 +72,13 @@ export const ShowPatches = ({ id, type }: Props) => {
 	};
 
 	const createButton = canEdit && (
-		<Button size="xs" onClick={handleOpenEditor} isLoading={isLoadingRepo}>
-			<Plus className="size-3.5" />
-			Create patch
-		</Button>
+		<div className="flex items-center gap-2">
+			<ExtPatchTemplateDialog entityId={id} entityType={type} />
+			<Button size="xs" onClick={handleOpenEditor} isLoading={isLoadingRepo}>
+				<Plus className="size-3.5" />
+				Create patch
+			</Button>
+		</div>
 	);
 
 	return (
