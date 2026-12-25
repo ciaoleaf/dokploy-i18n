@@ -1,3 +1,5 @@
+import type { ExtDeployOverrides } from "@dokploy/server/ext/deploy/types";
+
 type DeployJob =
 	| {
 			applicationId: string;
@@ -17,6 +19,7 @@ type DeployJob =
 			applicationType: "compose";
 			serverId?: string;
 			freshVolumes?: boolean;
+			extOverrides?: ExtDeployOverrides;
 	  }
 	| {
 			applicationId: string;

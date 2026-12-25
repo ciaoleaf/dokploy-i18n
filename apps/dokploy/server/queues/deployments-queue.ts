@@ -43,6 +43,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
 					freshVolumes: job.data.freshVolumes,
+					extOverrides: job.data.extOverrides,
 				});
 			} else if (job.data.type === "redeploy") {
 				await rebuildCompose({

@@ -11,6 +11,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
+import { ExtCanvasDeployDialog, isExtComposeDeployConfirm } from "~/ext";
 import { api } from "~/utils/api";
 import { useServiceActions } from "~/utils/hooks/use-service-actions";
 import { CreateServiceMenu } from "./create-service-menu";
@@ -427,8 +428,12 @@ export const Canvas = ({
 					</div>
 				</>
 			)}
+			<ExtCanvasDeployDialog
+				confirm={confirm}
+				onClose={() => setConfirm(null)}
+			/>
 			<AlertDialog
-				open={!!confirm}
+				open={!!confirm && !isExtComposeDeployConfirm(confirm)}
 				onOpenChange={(open) => !open && setConfirm(null)}
 			>
 				<AlertDialogContent>

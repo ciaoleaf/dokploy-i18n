@@ -21,6 +21,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
+import { ExtDeployServiceDialog } from "~/ext";
 import { api } from "~/utils/api";
 import { useServiceActions } from "~/utils/hooks/use-service-actions";
 import { DatabaseDeploy, isDatabaseType } from "./database-deploy";
@@ -240,6 +241,8 @@ export const ServiceActions = ({
 					type={service.type}
 					name={service.name}
 				/>
+			) : service.type === "compose" ? (
+				<ExtDeployServiceDialog service={service} />
 			) : (
 				<DialogAction
 					title={`Deploy ${service.name}?`}

@@ -8,6 +8,10 @@ import {
 	compose,
 } from "@dokploy/server/db/schema";
 import {
+	type ExtDeployOverrides,
+	prepareExtComposeDeploy,
+} from "@dokploy/server/ext/deploy/service";
+import {
 	getBuildComposeCommand,
 	getDeployedComposeConfigCommand,
 	getStartComposeCommand,
@@ -257,19 +261,25 @@ export const deployCompose = async ({
 	titleLog = "Manual deployment",
 	descriptionLog = "",
 	freshVolumes = false,
+	extOverrides,
 }: {
 	composeId: string;
 	titleLog: string;
 	descriptionLog: string;
 	freshVolumes?: boolean;
+	extOverrides?: ExtDeployOverrides;
 }) => {
-	const compose = await findComposeById(composeId);
+	const { compose, formatDescription, formatCommitDescription } =
+		await prepareExtComposeDeploy(
+			await findComposeById(composeId),
+			extOverrides,
+		);
 
 	const buildLink = `${await getDokployUrl()}/project/${compose.environment.projectId}?environmentId=${compose.environmentId}&service=${compose.composeId}&tab=deployments`;
 	const deployment = await createDeploymentCompose({
 		composeId: composeId,
 		title: titleLog,
-		description: descriptionLog,
+		description: formatDescription(descriptionLog),
 	});
 
 	try {
@@ -384,7 +394,7 @@ export const deployCompose = async ({
 			if (commitInfo) {
 				await updateDeployment(deployment.deploymentId, {
 					title: commitInfo.message,
-					description: `Commit: ${commitInfo.hash}`,
+					description: formatCommitDescription(commitInfo.hash),
 				});
 			}
 		}
@@ -402,12 +412,14 @@ export const rebuildCompose = async ({
 	descriptionLog: string;
 	freshVolumes?: boolean;
 }) => {
-	const compose = await findComposeById(composeId);
+	const { compose, formatDescription } = await prepareExtComposeDeploy(
+		await findComposeById(composeId),
+	);
 
 	const deployment = await createDeploymentCompose({
 		composeId: composeId,
 		title: titleLog,
-		description: descriptionLog,
+		description: formatDescription(descriptionLog),
 	});
 
 	try {

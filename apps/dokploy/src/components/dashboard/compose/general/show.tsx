@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { SwitchRow } from "~/components/shared/switch-row";
+import { ExtComposeDeployPresetSettings } from "~/ext";
 import { api } from "~/utils/api";
 import { ShowProviderFormCompose } from "./generic/show";
 
@@ -35,6 +36,7 @@ export const ShowGeneralCompose = ({ composeId }: Props) => {
 				</div>
 			)}
 			<ShowProviderFormCompose composeId={composeId} />
+			<ExtComposeDeployPresetSettings composeId={composeId} />
 		</>
 	);
 };
