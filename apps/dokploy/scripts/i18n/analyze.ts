@@ -117,7 +117,7 @@ const EXTRACT_OBJECT_KEYS = new Set([
 	"other",
 ]);
 const LABEL_COLLECTION_NAME =
-	/(LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV)$/i;
+	/(LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV|RANGES?)$/i;
 const TOAST_METHODS = new Set([
 	"success",
 	"error",
@@ -330,7 +330,15 @@ export function analyze(code: string, file: string): Analysis {
 			expr.type === "OptionalMemberExpression"
 		) {
 			if (!expr.computed && expr.property.type === "Identifier") {
-				return DYNAMIC_PROP_NAMES.has(expr.property.name);
+				if (DYNAMIC_PROP_NAMES.has(expr.property.name)) return true;
+				// TanStack Table column visibility menus render `{column.id}` directly.
+				if (
+					expr.object.type === "Identifier" &&
+					expr.object.name === "column" &&
+					expr.property.name === "id"
+				) {
+					return true;
+				}
 			}
 			if (
 				expr.computed &&
