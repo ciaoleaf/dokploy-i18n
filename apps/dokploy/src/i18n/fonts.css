@@ -18,6 +18,19 @@
 			"Microsoft YaHei UI",
 			system-ui,
 			sans-serif;
+		--font-mono:
+			ui-monospace,
+			SFMono-Regular,
+			Menlo,
+			Monaco,
+			Consolas,
+			"Liberation Mono",
+			"Courier New",
+			"Noto Sans SC",
+			"Noto Sans CJK SC",
+			"PingFang SC",
+			"Microsoft YaHei UI",
+			monospace;
 	}
 
 	/* Upstream styles.css hardcodes `body { font-family: "Inter Variable", sans-serif; }`. */
