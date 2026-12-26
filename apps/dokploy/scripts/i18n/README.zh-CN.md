@@ -9,6 +9,7 @@
 - `apps/dokploy/scripts/i18n/`（构建期工具）
   - `vite-plugin.ts`：Vite 前置转换插件（编译期注入 Provider、SSR 语言检测、按语言生效的字体样式表、表单校验翻译、语言切换按钮，以及自动包裹 UI 文案）。
   - `analyze.ts`：基于 Babel AST 的文案分析与源码改写器。
+  - `contexts.ts` — 按组件指定翻译上下文、动态文案和需要合并的句子。例如，服务器校验页优先使用 `provision.Created`，未定义时回退到 `Created`。规则依赖上游 JSX 结构时，请在 `extract.ts` 中添加对应检查。
   - `extract.ts`：命令行工具，用于增量提取多语言词条（支持 `--locale <code|all>`）与全量语法/锚点校验。
 - `apps/dokploy/src/i18n/`（运行期代码与词库）
   - `config.ts`：单一语言注册表 `LOCALE_REGISTRY`、Cookie 名称与最长前缀语言匹配规则。
@@ -24,7 +25,7 @@
 # 1. 拉取并合并官方上游代码
 git fetch upstream && git merge upstream/canary
 
-# 2. 校验全仓库 AST 转换与 4 个插件注入锚点是否正常
+# 2. 校验全仓库 AST 转换与插件注入锚点是否正常
 cd apps/dokploy
 pnpm exec tsx scripts/i18n/extract.ts --verify
 

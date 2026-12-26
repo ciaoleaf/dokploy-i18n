@@ -9,6 +9,7 @@ Zero-dependency, build-time i18n plugin for Dokploy. Upstream source files stay 
 - `apps/dokploy/scripts/i18n/`
   - `vite-plugin.ts`: Vite pre-transform plugin (injects provider, SSR locale detection, locale font stylesheet, form error translation, language switcher, and wraps UI strings).
   - `analyze.ts`: Babel AST analyzer and source patcher.
+  - `contexts.ts` — File-specific translation scopes, display bindings and composite sentences. For example, `provision.Created` overrides `Created` only in server validation. Add a check in `extract.ts` when a rule relies on specific upstream JSX.
   - `extract.ts`: CLI for extracting incremental keys (`--locale <code|all>`) and verifying transforms/anchors.
 - `apps/dokploy/src/i18n/`
   - `config.ts`: Single-source `LOCALE_REGISTRY`, cookie name, and longest-prefix locale resolution.

@@ -111,6 +111,62 @@ for (const file of files) {
 if (has("--verify")) {
 	const injectionChecks: [string, string[]][] = [
 		[
+			"src/components/shared/list-states.tsx",
+			['__t("{{0}} " + (count === 1 ? noun : plural)'],
+		],
+		[
+			"src/components/dashboard/services/list-filters.tsx",
+			['key === "type" ?', ": option.label"],
+		],
+		[
+			"src/components/dashboard/docker/disk-usage/show-disk-usage.tsx",
+			["__t(__v) : __v))(header.column.columnDef.header)"],
+		],
+		[
+			"src/components/dashboard/settings/servers/validate-server.tsx",
+			[
+				'useTranslation("provision")',
+				'__t("Created")',
+				"Checks that the build server has",
+			],
+		],
+		[
+			"src/components/dashboard/database/backups/handle-backup.tsx",
+			['useTranslation("backup")', '__t("Created")'],
+		],
+		[
+			"src/components/dashboard/settings/destination/handle-destinations.tsx",
+			['useTranslation("destination")', '__t("Created")'],
+		],
+		[
+			"src/components/dashboard/settings/sections/profile-section.tsx",
+			["Created {{0}} ago"],
+		],
+		[
+			"src/components/dashboard/settings/api/add-api-key.tsx",
+			['useTranslation("apiKey")'],
+		],
+		[
+			"src/components/dashboard/settings/notifications/show-notifications.tsx",
+			['noun="notification"', '__t("No events")'],
+		],
+		[
+			"src/components/dashboard/docker/images/show-images.tsx",
+			["Page {{0}} of {{1}}"],
+		],
+		[
+			"src/components/dashboard/settings/users/project-assignments/resource-actions.tsx",
+			["{{0}} service{{1}}", "{{0}} project{{1}}"],
+		],
+		[
+			"src/components/dashboard/settings/billing/show-billing.tsx",
+			["{{0}} server{{1}}"],
+		],
+		[
+			"src/components/dashboard/settings/servers/security/exposed-ports-tab.tsx",
+			["{{0}} sensitive {{1}} public.", '__t("Listening on")'],
+		],
+		[
 			"src/components/dashboard/settings/notifications/project-scope.tsx",
 			["{{0}} selected project was", "{{0}} selected projects were"],
 		],

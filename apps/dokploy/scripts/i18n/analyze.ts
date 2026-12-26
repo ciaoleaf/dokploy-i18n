@@ -9,6 +9,12 @@
  */
 import { parse } from "@babel/parser";
 import type * as B from "@babel/types";
+import {
+	displayBindings,
+	displayVariables,
+	joinMessages,
+	translationScope,
+} from "./contexts.ts";
 
 interface Patch {
 	start: number;
@@ -68,6 +74,7 @@ const TRANSLATABLE_ATTRS = new Set([
 	"heading",
 	"description",
 	"emptyMessage",
+	"errorMessage",
 	"hint",
 	"dropMessage",
 	"kicker",
@@ -117,7 +124,7 @@ const EXTRACT_OBJECT_KEYS = new Set([
 	"other",
 ]);
 const LABEL_COLLECTION_NAME =
-	/(^ACCESS_DESCRIPTIONS|LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV)$/i;
+	/(DESCRIPTIONS|SUMMARIES|ERROR_MESSAGES|LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV)$/i;
 const TOAST_METHODS = new Set([
 	"success",
 	"error",
@@ -215,24 +222,9 @@ interface Candidate {
 }
 
 export function analyze(source: string, file: string): Analysis {
-	let code = source;
+	const fileName = file.split(/[\\/]/).pop()!;
+	const code = joinMessages(source, fileName);
 	const path = file.replaceAll("\\", "/");
-	// Keep sentences with quantities intact so locales can reorder the count.
-	if (path.endsWith("/settings/notifications/project-scope.tsx")) {
-		code = code.replace(
-			/\{unavailable\.length\} selected\{" "\}\s*\{unavailable\.length === 1 \? "project was" : "projects were"\} deleted\s+or you can't access \{unavailable\.length === 1 \? "it" : "them"\}\./,
-			"{unavailable.length === 1 ? `${unavailable.length} selected project was deleted or you can't access it.` : `${unavailable.length} selected projects were deleted or you can't access them.`}",
-		);
-	}
-	if (path.includes("/dashboard/services/")) {
-		code = code
-			.replace(
-				"Show more ({shown.length - limit} left)",
-				"{`Show more (${shown.length - limit} left)`}",
-			)
-			.replace("Show all ({sorted.length})", "{`Show all (${sorted.length})`}");
-	}
-
 	const nothing: Analysis = {
 		keys: new Map(),
 		apply: () => null,
@@ -280,6 +272,29 @@ export function analyze(source: string, file: string): Analysis {
 	const dynCall = (src: string, tName = T_ALIAS) =>
 		`((__v) => (typeof __v === "string" ? ${tName}(__v) : __v))(${src})`;
 
+	// pluralize(count, "service") is also nested in confirmation messages.
+	// Evaluate the count once and preserve English singular/plural wording.
+	const countMessage = (expr: B.Node) => {
+		if (
+			expr.type !== "CallExpression" ||
+			expr.callee.type !== "Identifier" ||
+			expr.callee.name !== "pluralize"
+		)
+			return;
+		const [count, noun] = expr.arguments;
+		if (
+			count?.start == null ||
+			count.end == null ||
+			noun?.type !== "StringLiteral"
+		)
+			return;
+		const key = `{{0}} ${noun.value}{{1}}`;
+		const countSource = code.slice(count.start, count.end);
+		keys.set(key, expr.loc?.start.line ?? 0);
+		return (t: string) =>
+			`((n) => ${t}(${JSON.stringify(key)}, {"0": n, "1": n === 1 ? "" : "s"}))(${countSource})`;
+	};
+
 	const handleTemplateLiteral = (tpl: B.TemplateLiteral) => {
 		if (tpl.start == null || tpl.end == null) return;
 		if (tpl.expressions.length === 0) {
@@ -291,7 +306,17 @@ export function analyze(source: string, file: string): Analysis {
 			return;
 		}
 		const staticText = tpl.quasis.map((q) => q.value.cooked ?? "").join(" ");
-		if (!hasWords(staticText)) return;
+		if (
+			!hasWords(staticText) &&
+			!(
+				fileName === "use-resource-actions.ts" &&
+				tpl.expressions.some(
+					(e) =>
+						e.type === "CallExpression" && calleeName(e.callee) === "pluralize",
+				)
+			)
+		)
+			return;
 		const key = normalize(
 			tpl.quasis
 				.map(
@@ -305,6 +330,17 @@ export function analyze(source: string, file: string): Analysis {
 		const line = tpl.loc?.start.line ?? 0;
 		record(tpl, key, tpl.start, tpl.end, (tName) => {
 			const exprs = tpl.expressions.map((expr) => {
+				const count = countMessage(expr);
+				if (count) return count(tName);
+				// A grammatical suffix must stay attached to its English noun.
+				if (
+					expr.type === "ConditionalExpression" &&
+					expr.consequent.type === "StringLiteral" &&
+					expr.consequent.value === "s are" &&
+					expr.start != null &&
+					expr.end != null
+				)
+					return code.slice(expr.start, expr.end);
 				if (
 					expr.type === "ConditionalExpression" &&
 					expr.consequent.type === "StringLiteral" &&
@@ -342,12 +378,14 @@ export function analyze(source: string, file: string): Analysis {
 					return `${code.slice(expr.left.start, expr.left.end)} || ${call(expr.right.value, tName)}`;
 				}
 				if (
-					path.endsWith("/services/sort-header.tsx") &&
+					expr.type === "CallExpression" &&
 					expr.start != null &&
 					expr.end != null &&
-					code.slice(expr.start, expr.end) === "label.toLowerCase()"
+					/^(label|verb)\.toLowerCase\(\)$/.test(
+						code.slice(expr.start, expr.end),
+					)
 				) {
-					return `${tName}(label).toLowerCase()`;
+					return `${tName}(${code.slice(expr.start, expr.end).split(".")[0]}).toLowerCase()`;
 				}
 				if (isDynamicUiExpr(expr) && expr.start != null && expr.end != null) {
 					return dynCall(code.slice(expr.start, expr.end), tName);
@@ -362,12 +400,25 @@ export function analyze(source: string, file: string): Analysis {
 	};
 
 	const isDynamicUiExpr = (expr: B.Node): boolean => {
-		if (expr.type === "Identifier") return DYNAMIC_PROP_NAMES.has(expr.name);
+		if (expr.type === "Identifier") {
+			if (fileName === "show-preview-deployments.tsx" && expr.name === "label")
+				return false;
+			return (
+				DYNAMIC_PROP_NAMES.has(expr.name) ||
+				displayBindings[fileName]?.includes(expr.name) === true
+			);
+		}
 		if (
 			expr.type === "MemberExpression" ||
 			expr.type === "OptionalMemberExpression"
 		) {
 			if (!expr.computed && expr.property.type === "Identifier") {
+				if (
+					expr.object.type === "Identifier" &&
+					expr.object.name === "dictionary" &&
+					["submit", "dialogDescription"].includes(expr.property.name)
+				)
+					return true;
 				return DYNAMIC_PROP_NAMES.has(expr.property.name);
 			}
 			if (
@@ -386,10 +437,16 @@ export function analyze(source: string, file: string): Analysis {
 		const fn = findHookOwner();
 		if (!fn) return;
 		const raw = code.slice(expr.start, expr.end);
+		// Only the service type filter uses predefined labels. The rest
+		// contain user-provided names, even when they look like UI labels.
+		const text =
+			fileName === "list-filters.tsx" && raw === "option.label"
+				? `(key === "type" ? ${dynCall(raw)} : ${raw})`
+				: dynCall(raw);
 		candidates.push({
 			start: expr.start,
 			end: expr.end,
-			text: dynCall(raw),
+			text,
 			fn,
 		});
 	};
@@ -474,7 +531,6 @@ export function analyze(source: string, file: string): Analysis {
 	const handleAttribute = (node: B.JSXAttribute) => {
 		if (node.name.type !== "JSXIdentifier") return;
 		if (
-			path.includes("/dashboard/services/") &&
 			node.name.name === "columns" &&
 			node.value?.type === "JSXExpressionContainer" &&
 			node.value.expression.type === "ArrayExpression"
@@ -483,13 +539,40 @@ export function analyze(source: string, file: string): Analysis {
 				if (column?.type === "StringLiteral") handleBranch(column);
 			return;
 		}
-		if (!TRANSLATABLE_ATTRS.has(node.name.name) || !node.value) return;
+		const extraLabel =
+			(fileName === "gpu-support.tsx" && node.name.name === "value") ||
+			(fileName === "handle-tag.tsx" && node.name.name === "name") ||
+			(fileName === "sandbox-panel.tsx" && node.name.name === "meta");
+		if ((!TRANSLATABLE_ATTRS.has(node.name.name) && !extraLabel) || !node.value)
+			return;
 		if (node.value.type === "StringLiteral") {
 			const key = normalize(node.value.value);
 			const ok = ALLOW_LOWERCASE_ATTRS.has(node.name.name)
 				? hasWords(key)
 				: isProse(key);
 			if (!ok || node.value.start == null || node.value.end == null) return;
+			// Let ListToolbar choose the English plural before translating
+			// the whole count, including the appropriate measure word.
+			const parent = stack.at(-1);
+			if (
+				parent?.type === "JSXOpeningElement" &&
+				jsxName(parent.name) === "ListToolbar" &&
+				(node.name.name === "noun" || node.name.name === "plural")
+			) {
+				const line = node.loc?.start.line ?? 0;
+				keys.set(`{{0}} ${key}`, line);
+				if (
+					node.name.name === "noun" &&
+					!parent.attributes.some(
+						(attr) =>
+							attr.type === "JSXAttribute" &&
+							attr.name.type === "JSXIdentifier" &&
+							attr.name.name === "plural",
+					)
+				)
+					keys.set(`{{0}} ${key}s`, line);
+				return;
+			}
 			record(
 				node,
 				key,
@@ -513,10 +596,57 @@ export function analyze(source: string, file: string): Analysis {
 	};
 
 	const handleChildContainer = (node: B.JSXExpressionContainer) => {
+		if (fileName === "list-states.tsx" && node.start != null) {
+			const phrase = "{count} {count === 1 ? noun : plural}";
+			const fn = findHookOwner();
+			if (fn && code.startsWith(phrase, node.start)) {
+				candidates.push({
+					start: node.start,
+					end: node.start + phrase.length,
+					text: `{${T_ALIAS}("{{0}} " + (count === 1 ? noun : plural), { "0": count })}`,
+					fn,
+				});
+				return;
+			}
+		}
 		const parent = stack[stack.length - 1];
+		if (
+			path.endsWith("/docker/show/columns.tsx") &&
+			parent?.type === "JSXElement" &&
+			jsxName(parent.openingElement.name) === "StatusPill" &&
+			node.expression.type === "Identifier" &&
+			node.expression.name === "value" &&
+			node.expression.start != null &&
+			node.expression.end != null
+		) {
+			candidates.push({
+				start: node.expression.start,
+				end: node.expression.end,
+				text: dynCall("value", T_GLOBAL_ALIAS),
+				fn: null,
+			});
+			return;
+		}
 		if (parent?.type !== "JSXElement" && parent?.type !== "JSXFragment") return;
 		if (node.expression.type === "JSXEmptyExpression") return;
 		const expr = node.expression;
+		const count = countMessage(expr);
+		if (count && expr.start != null && expr.end != null) {
+			const fn = findHookOwner() ?? null;
+			candidates.push({
+				start: expr.start,
+				end: expr.end,
+				text: count(fn ? T_ALIAS : T_GLOBAL_ALIAS),
+				fn,
+			});
+			return;
+		}
+		if (
+			expr.type === "ConditionalExpression" &&
+			fileName === "sign-in-requirement-settings.tsx" &&
+			isDynamicUiExpr(expr.consequent)
+		)
+			wrapDynamicExpr(expr.consequent);
 		const literals = collectBranches(expr);
 		if (literals.length > 0) {
 			for (const literal of literals) handleBranch(literal, true);
@@ -534,6 +664,47 @@ export function analyze(source: string, file: string): Analysis {
 
 	const handleCall = (node: B.CallExpression) => {
 		const { callee } = node;
+		// Translate table headers on render, leaving memoized column IDs intact.
+		if (
+			fileName === "show-disk-usage.tsx" &&
+			callee.type === "Identifier" &&
+			callee.name === "flexRender"
+		) {
+			const header = node.arguments[0];
+			if (
+				header?.type === "MemberExpression" &&
+				header.property.type === "Identifier" &&
+				header.property.name === "header"
+			)
+				wrapDynamicExpr(header);
+		}
+		// FormMessage translates validation messages at render time. Never
+		// localize schema definitions or change the values being validated.
+		if (
+			callee.type === "MemberExpression" &&
+			/^(min|max|regex|email|url|gte|refine|nonempty)$/.test(
+				calleeName(callee) ?? "",
+			)
+		) {
+			for (const arg of node.arguments) {
+				if (arg.type === "StringLiteral" && /^[A-Z].* /.test(arg.value))
+					keys.set(arg.value, arg.loc?.start.line ?? 0);
+			}
+		}
+		if (
+			callee.type === "Identifier" &&
+			callee.name === "onFirewallChanged" &&
+			fileName === "show-cloud-servers.tsx" &&
+			node.arguments[1]
+		) {
+			for (const branch of collectBranches(node.arguments[1]))
+				handleBranch(branch);
+		}
+		if (callee.type === "Identifier" && callee.name === "textField") {
+			const label = node.arguments[1];
+			if (label?.type === "StringLiteral")
+				keys.set(label.value, label.loc?.start.line ?? 0);
+		}
 		// Audit summaries combine translated labels with unmodified client names.
 		if (
 			path.includes("/proprietary/audit-logs/") &&
@@ -586,6 +757,14 @@ export function analyze(source: string, file: string): Analysis {
 		if (first) {
 			for (const literal of collectBranches(first)) handleBranch(literal);
 		}
+		if (
+			first?.type === "MemberExpression" &&
+			first.object.type === "Identifier" &&
+			["dictionary", "action"].includes(first.object.name) &&
+			first.property.type === "Identifier" &&
+			["success", "error"].includes(first.property.name)
+		)
+			wrapDynamicExpr(first);
 		const options = node.arguments[1];
 		if (options?.type === "ObjectExpression") {
 			for (const prop of options.properties) {
@@ -602,6 +781,47 @@ export function analyze(source: string, file: string): Analysis {
 
 	const walk = (node: B.Node) => {
 		switch (node.type) {
+			case "MemberExpression":
+				if (
+					fileName === "show-notifications.tsx" &&
+					node.object.type === "Identifier" &&
+					node.object.name === "event" &&
+					node.property.type === "Identifier" &&
+					node.property.name === "label"
+				)
+					wrapDynamicExpr(node);
+				break;
+			case "StringLiteral": {
+				const parent = stack.at(-1);
+				if (
+					fileName === "show-notifications.tsx" &&
+					parent?.type === "ConditionalExpression" &&
+					["No events", "project", "projects"].includes(node.value)
+				)
+					handleStringLiteral(node, true);
+				break;
+			}
+			case "ArrayExpression":
+				if (
+					[
+						"add-sandbox.tsx",
+						"add-invitation.tsx",
+						"handle-vault-provider.tsx",
+					].includes(fileName)
+				) {
+					const label = node.elements[1];
+					if (label?.type === "StringLiteral" && isProse(label.value))
+						keys.set(label.value, label.loc?.start.line ?? 0);
+				}
+				if (
+					fileName === "show-billing.tsx" &&
+					node.elements.every((el) => el?.type === "StringLiteral")
+				) {
+					for (const el of node.elements)
+						if (el?.type === "StringLiteral" && el.value.includes(" "))
+							keys.set(el.value, el.loc?.start.line ?? 0);
+				}
+				break;
 			case "JSXText":
 				handleText(node);
 				break;
@@ -627,6 +847,30 @@ export function analyze(source: string, file: string): Analysis {
 				}
 				break;
 			case "ObjectProperty":
+				if (
+					node.key.type === "Identifier" &&
+					node.key.name === "description" &&
+					node.value.type === "Identifier" &&
+					node.value.name === "COMPOSE_REDEPLOY_TOAST"
+				)
+					wrapDynamicExpr(node.value);
+
+				if (
+					node.key.type === "Identifier" &&
+					[
+						"success",
+						"error",
+						"all",
+						"ctaLabel",
+						"dialogDescription",
+						"successMessage",
+					].includes(node.key.name)
+				) {
+					for (const str of collectBranches(node.value)) {
+						if (str.type === "StringLiteral" && /^[A-Z]/.test(str.value))
+							keys.set(str.value, str.loc?.start.line ?? 0);
+					}
+				}
 				// Metadata & Zod validation messages are translated at render time, so only collect their keys.
 				if (
 					node.key.type === "Identifier" &&
@@ -643,12 +887,28 @@ export function analyze(source: string, file: string): Analysis {
 				break;
 			case "VariableDeclarator":
 				if (
+					node.id.type === "Identifier" &&
+					node.init &&
+					((path.endsWith("/routes/index.tsx") && node.id.name === "msg") ||
+						displayVariables[fileName] === node.id.name)
+				) {
+					for (const branch of collectBranches(node.init)) handleBranch(branch);
+				}
+				if (
 					path.endsWith("/settings/sections/profile-section.tsx") &&
 					node.init?.type === "LogicalExpression" &&
 					node.init.right.type === "StringLiteral" &&
 					node.init.right.value === "Unnamed app"
 				)
 					handleBranch(node.init.right);
+				if (
+					node.id.type === "Identifier" &&
+					["RESTART_MESSAGE", "COMPOSE_REDEPLOY_TOAST"].includes(
+						node.id.name,
+					) &&
+					node.init?.type === "StringLiteral"
+				)
+					keys.set(node.init.value, node.loc?.start.line ?? 0);
 				// Collect string values from label lookup maps / group arrays (e.g. SECTION_LABELS, SETTINGS_GROUPS).
 				if (
 					node.id.type === "Identifier" &&
@@ -709,7 +969,7 @@ export function analyze(source: string, file: string): Analysis {
 		const m = new SourcePatcher(code);
 		for (const c of candidates) m.overwrite(c.start, c.end, c.text);
 
-		const scope = path.includes("/proprietary/audit-logs/") ? '"audit"' : "";
+		const scope = JSON.stringify(translationScope(path)) ?? "";
 		const hook = `const { t: ${T_ALIAS} } = useTranslation(${scope});`;
 		const fns = new Set(
 			candidates.map((c) => c.fn).filter((f): f is FunctionNode => f !== null),
