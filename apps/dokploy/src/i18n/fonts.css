@@ -13,6 +13,10 @@
 		--font-sans:
 			"Inter Variable", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC",
 			"Microsoft YaHei UI", system-ui, sans-serif;
+		--font-mono:
+			ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+			"Courier New", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC",
+			"Microsoft YaHei UI", monospace;
 	}
 
 	/* Keep short Chinese column names together in scrollable list tables. */

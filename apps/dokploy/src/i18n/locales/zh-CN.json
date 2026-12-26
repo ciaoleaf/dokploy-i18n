@@ -4932,7 +4932,7 @@
 	"Deploy server": "部署服务器",
 	"Status unavailable": "无法获取状态",
 	"Not Detected": "未检测到",
-	"Last 12 hours": "过去 12 小时",
+	"Last 12 hours": "最近 12 小时",
 	"Not reported": "未上报",
 	"Select time range": "选择时间范围",
 	"Remote server": "远程服务器",
@@ -5030,5 +5030,12 @@
 	"{{0}} registry": "{{0}} 个镜像仓库",
 	"{{0}} registries": "{{0}} 个镜像仓库",
 	"notification.project": "个项目",
-	"notification.projects": "个项目"
+	"notification.projects": "个项目",
+	"24 hours": "24 小时",
+	"CurrentState": "当前状态",
+	"DesiredState": "期望状态",
+	"name": "名称",
+	"ports": "端口",
+	"state": "状态",
+	"status": "状态"
 }

@@ -121,7 +121,7 @@ const EXTRACT_OBJECT_KEYS = new Set([
 	"other",
 ]);
 const LABEL_COLLECTION_NAME =
-	/(DESCRIPTIONS|SUMMARIES|ERROR_MESSAGES|LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV)$/i;
+	/(DESCRIPTIONS|SUMMARIES|ERROR_MESSAGES|LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV|RANGES?)$/i;
 const TOAST_METHODS = new Set([
 	"success",
 	"error",
@@ -414,7 +414,13 @@ export function analyze(source: string, file: string): Analysis {
 					["submit", "dialogDescription"].includes(expr.property.name)
 				)
 					return true;
-				return DYNAMIC_PROP_NAMES.has(expr.property.name);
+				// TanStack Table renders column IDs in visibility menus.
+				return (
+					DYNAMIC_PROP_NAMES.has(expr.property.name) ||
+					(expr.object.type === "Identifier" &&
+						expr.object.name === "column" &&
+						expr.property.name === "id")
+				);
 			}
 			if (
 				expr.computed &&
