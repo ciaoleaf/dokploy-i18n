@@ -187,7 +187,35 @@ const patchOnboardingLayout = (code: string): string =>
 		],
 	);
 
+// Translate at render time so switching languages also updates audit summaries.
+const patchAuditLabels = (code: string) =>
+	applyAtomicPatch("audit-logs/labels.ts", code, "", [
+		{
+			name: "audit formatters",
+			pattern: /(describe(?:Event|Access) = \(log: AuditLog)\)/g,
+			replacement: "$1, translate: (key: string) => string = key => key)",
+		},
+		{
+			name: "audit action",
+			pattern:
+				/ACTION_CONFIG\[log.action as AuditAction\]\?\.label \?\? log.action/,
+			replacement: "translate($&)",
+		},
+		{
+			name: "audit resource",
+			pattern:
+				/RESOURCE_LABELS\[log.resourceType as AuditResourceType\] \?\? log.resourceType/,
+			replacement: "translate($&)",
+		},
+		{
+			name: "audit access",
+			pattern: /AUTH_METHOD_LABELS\[log.authMethod\] \?\? log.authMethod/,
+			replacement: "translate($&)",
+		},
+	]);
+
 const STRUCTURAL_PATCHERS: [RegExp, (code: string) => string][] = [
+	[/[\\/]proprietary[\\/]audit-logs[\\/]labels\.ts$/, patchAuditLabels],
 	[ROOT_ROUTE, patchRootRoute],
 	[FORM_UI, patchFormUi],
 	[HEADER_LAYOUT, patchHeaderLayout],

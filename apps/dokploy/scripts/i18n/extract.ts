@@ -39,7 +39,8 @@ const rel = (file: string) => path.relative(ROOT, file);
 const args = process.argv.slice(2);
 const has = (flag: string) => args.includes(flag);
 
-const catalogPath = (locale: Locale) => path.join(LOCALES_DIR, `${locale}.json`);
+const catalogPath = (locale: Locale) =>
+	path.join(LOCALES_DIR, `${locale}.json`);
 
 const readCatalog = (locale: Locale): Record<string, string> => {
 	const file = catalogPath(locale);
@@ -109,6 +110,32 @@ for (const file of files) {
 
 if (has("--verify")) {
 	const injectionChecks: [string, string[]][] = [
+		[
+			"src/components/dashboard/settings/notifications/project-scope.tsx",
+			["{{0}} selected project was", "{{0}} selected projects were"],
+		],
+		[
+			"src/components/dashboard/settings/api/api-key-access-fields.tsx",
+			["__t(__v) : __v))(ACCESS_DESCRIPTIONS[option])"],
+		],
+		[
+			"src/components/proprietary/audit-logs/labels.ts",
+			[
+				"translate(ACTION_CONFIG",
+				"translate(RESOURCE_LABELS",
+				"translate(AUTH_METHOD_LABELS",
+			],
+		],
+		...["audit-log-list", "audit-log-details"].map(
+			(name): [string, string[]] => [
+				`src/components/proprietary/audit-logs/${name}.tsx`,
+				[
+					'useTranslation("audit")',
+					"describeEvent(log, __t)",
+					"describeAccess(log, __t)",
+				],
+			],
+		),
 		[
 			"src/routes/__root.tsx",
 			[

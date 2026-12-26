@@ -150,6 +150,17 @@ export function I18nProvider({
 	);
 }
 
-export const useTranslation = () => useContext(I18nContext);
+// Prefer contextual labels (e.g. "Created" as an action vs. a timestamp).
+export const useTranslation = (scope?: string) => {
+	const context = useContext(I18nContext);
+	return useMemo(() => {
+		if (!scope) return context;
+		const t: TranslateFn = (key, params) => {
+			const scoped = CATALOGS[context.locale]?.[`${scope}.${key}`];
+			return scoped ? interpolate(scoped, params) : context.t(key, params);
+		};
+		return { ...context, t };
+	}, [context, scope]);
+};
 
 export const useI18nSwitcherRegistry = () => useContext(I18nSwitcherContext);

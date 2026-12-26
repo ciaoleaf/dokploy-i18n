@@ -117,7 +117,7 @@ const EXTRACT_OBJECT_KEYS = new Set([
 	"other",
 ]);
 const LABEL_COLLECTION_NAME =
-	/(LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV)$/i;
+	/(^ACCESS_DESCRIPTIONS|LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV)$/i;
 const TOAST_METHODS = new Set([
 	"success",
 	"error",
@@ -214,7 +214,25 @@ interface Candidate {
 	fn: FunctionNode | null;
 }
 
-export function analyze(code: string, file: string): Analysis {
+export function analyze(source: string, file: string): Analysis {
+	let code = source;
+	const path = file.replaceAll("\\", "/");
+	// Keep sentences with quantities intact so locales can reorder the count.
+	if (path.endsWith("/settings/notifications/project-scope.tsx")) {
+		code = code.replace(
+			/\{unavailable\.length\} selected\{" "\}\s*\{unavailable\.length === 1 \? "project was" : "projects were"\} deleted\s+or you can't access \{unavailable\.length === 1 \? "it" : "them"\}\./,
+			"{unavailable.length === 1 ? `${unavailable.length} selected project was deleted or you can't access it.` : `${unavailable.length} selected projects were deleted or you can't access them.`}",
+		);
+	}
+	if (path.includes("/dashboard/services/")) {
+		code = code
+			.replace(
+				"Show more ({shown.length - limit} left)",
+				"{`Show more (${shown.length - limit} left)`}",
+			)
+			.replace("Show all ({sorted.length})", "{`Show all (${sorted.length})`}");
+	}
+
 	const nothing: Analysis = {
 		keys: new Map(),
 		apply: () => null,
@@ -310,6 +328,26 @@ export function analyze(code: string, file: string): Analysis {
 							})()
 						: JSON.stringify(expr.alternate.value);
 					return `(${testSrc} ? ${aSrc} : ${bSrc})`;
+				}
+				if (
+					path.endsWith("/routes/mcp-consent.tsx") &&
+					expr.type === "LogicalExpression" &&
+					expr.operator === "||" &&
+					expr.right.type === "StringLiteral" &&
+					expr.right.value === "an app" &&
+					expr.left.start != null &&
+					expr.left.end != null
+				) {
+					keys.set(expr.right.value, line);
+					return `${code.slice(expr.left.start, expr.left.end)} || ${call(expr.right.value, tName)}`;
+				}
+				if (
+					path.endsWith("/services/sort-header.tsx") &&
+					expr.start != null &&
+					expr.end != null &&
+					code.slice(expr.start, expr.end) === "label.toLowerCase()"
+				) {
+					return `${tName}(label).toLowerCase()`;
 				}
 				if (isDynamicUiExpr(expr) && expr.start != null && expr.end != null) {
 					return dynCall(code.slice(expr.start, expr.end), tName);
@@ -435,6 +473,16 @@ export function analyze(code: string, file: string): Analysis {
 
 	const handleAttribute = (node: B.JSXAttribute) => {
 		if (node.name.type !== "JSXIdentifier") return;
+		if (
+			path.includes("/dashboard/services/") &&
+			node.name.name === "columns" &&
+			node.value?.type === "JSXExpressionContainer" &&
+			node.value.expression.type === "ArrayExpression"
+		) {
+			for (const column of node.value.expression.elements)
+				if (column?.type === "StringLiteral") handleBranch(column);
+			return;
+		}
 		if (!TRANSLATABLE_ATTRS.has(node.name.name) || !node.value) return;
 		if (node.value.type === "StringLiteral") {
 			const key = normalize(node.value.value);
@@ -486,6 +534,24 @@ export function analyze(code: string, file: string): Analysis {
 
 	const handleCall = (node: B.CallExpression) => {
 		const { callee } = node;
+		// Audit summaries combine translated labels with unmodified client names.
+		if (
+			path.includes("/proprietary/audit-logs/") &&
+			callee.type === "Identifier" &&
+			["describeEvent", "describeAccess"].includes(callee.name) &&
+			node.arguments.length === 1 &&
+			node.end != null
+		) {
+			const fn = findHookOwner();
+			if (fn)
+				candidates.push({
+					start: node.end - 1,
+					end: node.end - 1,
+					text: `, ${T_ALIAS}`,
+					fn,
+				});
+			return;
+		}
 		// Calls that already use t() only contribute their keys.
 		if (
 			callee.type === "Identifier" &&
@@ -576,6 +642,13 @@ export function analyze(code: string, file: string): Analysis {
 				}
 				break;
 			case "VariableDeclarator":
+				if (
+					path.endsWith("/settings/sections/profile-section.tsx") &&
+					node.init?.type === "LogicalExpression" &&
+					node.init.right.type === "StringLiteral" &&
+					node.init.right.value === "Unnamed app"
+				)
+					handleBranch(node.init.right);
 				// Collect string values from label lookup maps / group arrays (e.g. SECTION_LABELS, SETTINGS_GROUPS).
 				if (
 					node.id.type === "Identifier" &&
@@ -636,7 +709,8 @@ export function analyze(code: string, file: string): Analysis {
 		const m = new SourcePatcher(code);
 		for (const c of candidates) m.overwrite(c.start, c.end, c.text);
 
-		const hook = `const { t: ${T_ALIAS} } = useTranslation();`;
+		const scope = path.includes("/proprietary/audit-logs/") ? '"audit"' : "";
+		const hook = `const { t: ${T_ALIAS} } = useTranslation(${scope});`;
 		const fns = new Set(
 			candidates.map((c) => c.fn).filter((f): f is FunctionNode => f !== null),
 		);
