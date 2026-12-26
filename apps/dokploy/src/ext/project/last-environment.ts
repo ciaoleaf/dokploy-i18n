@@ -2,14 +2,11 @@ import { useEffect } from "react";
 
 const STORAGE_KEY_PREFIX = "dokploy:ext:last-env:";
 
-const canUseStorage = () =>
-	typeof window !== "undefined" && typeof window.localStorage !== "undefined";
-
 /**
  * Reads the last active environment ID remembered for a project.
  */
 const getLastProjectEnvironmentId = (projectId: string): string | undefined => {
-	if (!projectId || !canUseStorage()) return undefined;
+	if (!projectId || typeof window === "undefined") return undefined;
 	try {
 		return (
 			window.localStorage.getItem(`${STORAGE_KEY_PREFIX}${projectId}`) ??
@@ -27,7 +24,7 @@ const setLastProjectEnvironmentId = (
 	projectId: string,
 	environmentId: string,
 ): void => {
-	if (!projectId || !environmentId || !canUseStorage()) return;
+	if (!projectId || !environmentId || typeof window === "undefined") return;
 	try {
 		window.localStorage.setItem(
 			`${STORAGE_KEY_PREFIX}${projectId}`,

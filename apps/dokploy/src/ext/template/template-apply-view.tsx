@@ -1,3 +1,4 @@
+import { TRPCClientError } from "@trpc/client";
 import { FileCode2, Pencil, Plus, RotateCcw, Settings2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -46,7 +47,11 @@ interface TemplateApplyViewProps {
 	entityType: "application" | "compose";
 	entityName?: string;
 	entityAppName?: string;
-	existingPatches?: ReadonlyArray<{ filePath: string }>;
+	existingPatches?: ReadonlyArray<{
+		filePath: string;
+		patchId: string;
+		updatedAt: string | null;
+	}>;
 	templates: TemplateItem[];
 	isLoadingTemplates: boolean;
 	canManage: boolean;
@@ -122,12 +127,10 @@ export const TemplateApplyView = ({
 	const effectiveContent = manualContent ?? renderedContent;
 	const hasManualContent = manualContent !== null;
 
-	const hasConflictingPatch = useMemo(() => {
-		if (!normalizedTargetPath) return false;
-		return (existingPatches ?? []).some(
-			(item) => normalizePatchPath(item.filePath) === normalizedTargetPath,
-		);
-	}, [existingPatches, normalizedTargetPath]);
+	const existingPatch = existingPatches?.find(
+		(item) => normalizePatchPath(item.filePath) === normalizedTargetPath,
+	);
+	const hasConflictingPatch = !!existingPatch;
 
 	const templateVariables = selectedTemplate?.variables ?? [];
 	const hasVariables = templateVariables.length > 0;
@@ -145,6 +148,17 @@ export const TemplateApplyView = ({
 		if (!selectedTemplate || !isTargetFilePathValid || !effectiveContent.trim())
 			return;
 
+		if (!existingPatches) return;
+		if (
+			existingPatch &&
+			!window.confirm(
+				t(
+					"Overwrite the existing patch for {{path}}? Its enabled state will be preserved.",
+					{ path: normalizedTargetPath },
+				),
+			)
+		)
+			return;
 		try {
 			const result = await applyTemplate.mutateAsync({
 				entityId,
@@ -152,6 +166,12 @@ export const TemplateApplyView = ({
 				templateId: selectedTemplate.templateId,
 				filePath: normalizedTargetPath,
 				content: effectiveContent,
+				expectedPatch: existingPatch
+					? {
+							patchId: existingPatch.patchId,
+							updatedAt: existingPatch.updatedAt,
+						}
+					: undefined,
 			});
 			toast.success(
 				result.overwritten ? t("Patch overwritten") : t("Patch generated"),
@@ -162,6 +182,14 @@ export const TemplateApplyView = ({
 			});
 			onClose();
 		} catch (error) {
+			if (error instanceof TRPCClientError && error.data?.code === "CONFLICT") {
+				toast.error(t("Patch changed. Review it before applying again."));
+				await utils.patch.byEntityId.invalidate({
+					id: entityId,
+					type: entityType,
+				});
+				return;
+			}
 			toast.error(
 				error instanceof Error ? error.message : t("Failed to generate patch"),
 			);
@@ -429,6 +457,7 @@ export const TemplateApplyView = ({
 							onClick={handleApply}
 							isLoading={applyTemplate.isPending}
 							disabled={
+								!existingPatches ||
 								!selectedTemplate ||
 								!isTargetFilePathValid ||
 								!effectiveContent.trim()

@@ -1,4 +1,6 @@
 {
+	"Overwrite the existing patch for {{path}}? Its enabled state will be preserved.": "确认覆盖 {{path}} 的现有补丁吗？补丁会保留原来的启用或停用状态。",
+	"Patch changed. Review it before applying again.": "补丁已变更，请重新核对后再应用。",
 	"Deploy": "部署",
 	"Deploy {{name}}": "部署 {{name}}",
 	"Temporarily override settings for this deployment without changing service defaults.": "可临时调整本次部署配置，不影响服务默认设置。",

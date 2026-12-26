@@ -1,13 +1,9 @@
 import { db } from "@dokploy/server/db";
+import { patch } from "@dokploy/server/db/schema";
 import { findApplicationById } from "@dokploy/server/services/application";
 import { findComposeById } from "@dokploy/server/services/compose";
-import {
-	createPatch,
-	findPatchByFilePath,
-	updatePatch,
-} from "@dokploy/server/services/patch";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { type ExtPatchTemplate, extPatchTemplates } from "../schema";
 import type {
 	ApiExtTemplateApply,
@@ -198,30 +194,47 @@ export const applyExtPatchTemplateToEntity = async (
 	// 2. Create or overwrite the native Patch.
 	const filePath = input.filePath;
 	const content = normalizeTrailingNewline(input.content);
-	const existingPatch = await findPatchByFilePath(
-		filePath,
-		input.entityId,
-		input.entityType,
-	);
-
-	const savedPatch = existingPatch
-		? await updatePatch(existingPatch.patchId, {
-				type: "create",
-				content,
-				enabled: true,
-			})
-		: await createPatch({
-				applicationId:
-					input.entityType === "application" ? input.entityId : undefined,
-				composeId: input.entityType === "compose" ? input.entityId : undefined,
-				filePath,
-				type: "create",
-				content,
-			});
+	const expected = input.expectedPatch;
+	const target =
+		input.entityType === "application" ? patch.applicationId : patch.composeId;
+	// Each write checks the preview in the same statement. Unique path constraints guard inserts.
+	const [savedPatch] = expected
+		? await db
+				.update(patch)
+				.set({ type: "create", content, updatedAt: new Date().toISOString() })
+				.where(
+					and(
+						eq(target, input.entityId),
+						eq(patch.filePath, filePath),
+						eq(patch.patchId, expected.patchId),
+						expected.updatedAt === null
+							? isNull(patch.updatedAt)
+							: eq(patch.updatedAt, expected.updatedAt),
+					),
+				)
+				.returning({ patchId: patch.patchId })
+		: await db
+				.insert(patch)
+				.values({
+					applicationId:
+						input.entityType === "application" ? input.entityId : undefined,
+					composeId:
+						input.entityType === "compose" ? input.entityId : undefined,
+					filePath,
+					type: "create",
+					content,
+				})
+				.onConflictDoNothing()
+				.returning({ patchId: patch.patchId });
+	if (!savedPatch)
+		throw new TRPCError({
+			code: "CONFLICT",
+			message: "Patch changed. Review it before applying again.",
+		});
 
 	return {
-		patchId: savedPatch?.patchId ?? null,
+		patchId: savedPatch.patchId,
 		filePath,
-		overwritten: Boolean(existingPatch),
+		overwritten: Boolean(expected),
 	};
 };

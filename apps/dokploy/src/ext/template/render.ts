@@ -93,14 +93,14 @@ export const renderExtTemplate = (
 	let text = templateText.replace(
 		/^[ \t]*\{\{#([A-Za-z_][A-Za-z0-9_]*)\}\}[ \t]*\r?\n((?:(?!\{\{\/\1\}\})[\s\S])*?)\r?\n[ \t]*\{\{\/\1\}\}[ \t]*(\r?\n|$)/gm,
 		(full, key: string, inner: string, eol: string) => {
-			if (!(key in values)) return full;
+			if (!Object.hasOwn(values, key)) return full;
 			return hasValue(key) ? `${inner}${eol}` : "";
 		},
 	);
 	text = text.replace(
 		/\{\{#([A-Za-z_][A-Za-z0-9_]*)\}\}((?:(?!\{\{\/\1\}\})[^\r\n])*\r?\n(?:(?!\{\{\/\1\}\})[\s\S])*?)\{\{\/\1\}\}/g,
 		(full, key: string, inner: string) => {
-			if (!(key in values)) return full;
+			if (!Object.hasOwn(values, key)) return full;
 			return hasValue(key) ? inner : "";
 		},
 	);
@@ -139,7 +139,7 @@ export const renderExtTemplate = (
 		let line = rawLine;
 		if (condMatch) {
 			const [, indent, key, inner] = condMatch;
-			if (key && key in values) {
+			if (key && Object.hasOwn(values, key)) {
 				if (!hasValue(key)) {
 					if (yamlMode) omittedIndents.push(indentOf(rawLine));
 					continue;
@@ -152,7 +152,7 @@ export const renderExtTemplate = (
 		line = line.replace(
 			/\{\{#([A-Za-z_][A-Za-z0-9_]*)\}\}([^\r\n]*?)\{\{\/\1\}\}/g,
 			(full, key: string, inner: string) => {
-				if (!(key in values)) return full;
+				if (!Object.hasOwn(values, key)) return full;
 				return hasValue(key) ? inner : "";
 			},
 		);
@@ -163,7 +163,7 @@ export const renderExtTemplate = (
 			);
 			if (listMatch) {
 				const [, prefix, key] = listMatch;
-				if (key && key in values) {
+				if (key && Object.hasOwn(values, key)) {
 					const items = (values[key] ?? "")
 						.split(/\r?\n/)
 						.map((entry) => entry.trim().replace(/^-\s+/, "").trim())
@@ -184,7 +184,7 @@ export const renderExtTemplate = (
 			);
 			if (kvMatch) {
 				const [, prefix, key] = kvMatch;
-				if (key && key in values) {
+				if (key && Object.hasOwn(values, key)) {
 					const trimmed = (values[key] ?? "").trim();
 					if (!trimmed) {
 						omittedIndents.push(indentOf(line));
@@ -201,7 +201,7 @@ export const renderExtTemplate = (
 		);
 		if (standaloneMatch) {
 			const [, indent, key] = standaloneMatch;
-			if (key && key in values) {
+			if (key && Object.hasOwn(values, key)) {
 				const items = (values[key] ?? "")
 					.split(/\r?\n/)
 					.map((entry) => entry.trim())
@@ -223,7 +223,7 @@ export const renderExtTemplate = (
 			line.replace(
 				/(?<!\$)\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g,
 				(full, key: string) =>
-					key in values ? (values[key] ?? "").trim() : full,
+					Object.hasOwn(values, key) ? (values[key] ?? "").trim() : full,
 			),
 		);
 	}

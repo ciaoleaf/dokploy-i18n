@@ -67,6 +67,9 @@ export const apiExtTemplateDelete = z.object({
 });
 
 export const apiExtTemplateApply = z.object({
+	expectedPatch: z
+		.object({ patchId: z.string().min(1), updatedAt: z.string().nullable() })
+		.optional(),
 	entityId: z.string().min(1),
 	entityType: extPatchEntityTypeSchema,
 	templateId: z.string().min(1),
