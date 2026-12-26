@@ -4,13 +4,25 @@ English | [简体中文](./README.zh-CN.md)
 
 Zero-dependency, build-time i18n plugin for Dokploy. Upstream source files stay untouched except for the single plugin registration in `apps/dokploy/vite.config.ts`.
 
+## Docker image
+
+The fork publishes `ghcr.io/ciaoleaf/dokploy-i18n:zh-cn` for `linux/amd64` and `linux/arm64`. To switch an existing Dokploy Swarm service to this image, run
+
+```bash
+docker service update --image ghcr.io/ciaoleaf/dokploy-i18n:zh-cn dokploy
+```
+
 ## Layout
 
+Keep the plugin import and registration in `apps/dokploy/vite.config.ts`. Changes to upstream components belong in the build plugin. Keep the plugin before TanStack Start and React.
+
 - `apps/dokploy/scripts/i18n/`
-  - `vite-plugin.ts`: Vite pre-transform plugin (injects provider, SSR locale detection, locale font stylesheet, form error translation, language switcher, and wraps UI strings).
-  - `analyze.ts`: Babel AST analyzer and source patcher.
-  - `contexts.ts` — File-specific translation scopes, display bindings and composite sentences. For example, `provision.Created` overrides `Created` only in server validation. Add a check in `extract.ts` when a rule relies on specific upstream JSX.
-  - `extract.ts`: CLI for extracting incremental keys (`--locale <code|all>`) and verifying transforms/anchors.
+  - `vite-plugin.ts` and `source.ts` restrict transforms to frontend source files and skip the runtime and generated route tree.
+  - `injections.ts` injects the provider, locale detection, fonts, form errors, switcher and audit formatters in memory.
+  - `analyze.ts` extracts keys and rewrites UI expressions with Babel.
+  - `contexts.ts` maps exact paths relative to `apps/dokploy/src` to component rules. For example, server validation uses `provision.Created` before falling back to `Created`.
+  - `messages.ts` joins JSX fragments for translation. Reference each named rule in `contexts.ts`.
+  - `extract.ts` manages catalogs. `verify.ts` checks component paths, message rules, syntax and injected code.
 - `apps/dokploy/src/i18n/`
   - `config.ts`: Single-source `LOCALE_REGISTRY`, cookie name, and longest-prefix locale resolution.
   - `detect-locale.ts`: Isomorphic SSR (`getRequestHeader`) and client locale detection.
@@ -23,10 +35,13 @@ Zero-dependency, build-time i18n plugin for Dokploy. Upstream source files stay 
 
 ```bash
 # 1. Merge upstream
-git fetch upstream && git merge upstream/canary
+git fetch upstream --tags
+# For a release, replace upstream/canary with the desired tag.
+git merge upstream/canary
 
 # 2. Verify all AST transforms and plugin injection anchors
 cd apps/dokploy
+pnpm exec tsx --test scripts/i18n/plugin.test.ts
 pnpm exec tsx scripts/i18n/extract.ts --verify
 
 # 3. Append newly added upstream strings (with empty values) to all non-default locale catalogs
@@ -34,6 +49,8 @@ pnpm exec tsx scripts/i18n/extract.ts --write
 ```
 
 Then translate only the entries whose value is `""` in `apps/dokploy/src/i18n/locales/<locale>.json` (use `--locale <code|all>` to target a specific locale).
+
+After translating, run `pnpm exec tsx scripts/i18n/extract.ts --locale zh-CN` and `pnpm run build:ui`. If verification reports a moved file or a changed sentence, review that component and update the matching plugin rule and check. To inspect generated code, use `pnpm exec tsx scripts/i18n/extract.ts --dry src/routes/__root.tsx`.
 
 ## Adding Another Locale
 

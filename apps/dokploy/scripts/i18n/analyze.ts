@@ -9,12 +9,9 @@
  */
 import { parse } from "@babel/parser";
 import type * as B from "@babel/types";
-import {
-	displayBindings,
-	displayVariables,
-	joinMessages,
-	translationScope,
-} from "./contexts.ts";
+import { components } from "./contexts.ts";
+import { joinMessages } from "./messages.ts";
+import { sourcePath } from "./source.ts";
 
 interface Patch {
 	start: number;
@@ -222,9 +219,8 @@ interface Candidate {
 }
 
 export function analyze(source: string, file: string): Analysis {
-	const fileName = file.split(/[\\/]/).pop()!;
-	const code = joinMessages(source, fileName);
-	const path = file.replaceAll("\\", "/");
+	const rules = components[sourcePath(file)] ?? {};
+	const code = joinMessages(source, rules.messages);
 	const nothing: Analysis = {
 		keys: new Map(),
 		apply: () => null,
@@ -309,7 +305,7 @@ export function analyze(source: string, file: string): Analysis {
 		if (
 			!hasWords(staticText) &&
 			!(
-				fileName === "use-resource-actions.ts" &&
+				rules.countToast &&
 				tpl.expressions.some(
 					(e) =>
 						e.type === "CallExpression" && calleeName(e.callee) === "pluralize",
@@ -366,11 +362,11 @@ export function analyze(source: string, file: string): Analysis {
 					return `(${testSrc} ? ${aSrc} : ${bSrc})`;
 				}
 				if (
-					path.endsWith("/routes/mcp-consent.tsx") &&
+					rules.templateFallback &&
 					expr.type === "LogicalExpression" &&
 					expr.operator === "||" &&
 					expr.right.type === "StringLiteral" &&
-					expr.right.value === "an app" &&
+					expr.right.value === rules.templateFallback &&
 					expr.left.start != null &&
 					expr.left.end != null
 				) {
@@ -401,11 +397,10 @@ export function analyze(source: string, file: string): Analysis {
 
 	const isDynamicUiExpr = (expr: B.Node): boolean => {
 		if (expr.type === "Identifier") {
-			if (fileName === "show-preview-deployments.tsx" && expr.name === "label")
-				return false;
+			if (expr.name === rules.literalBinding) return false;
 			return (
 				DYNAMIC_PROP_NAMES.has(expr.name) ||
-				displayBindings[fileName]?.includes(expr.name) === true
+				rules.bindings?.includes(expr.name) === true
 			);
 		}
 		if (
@@ -440,7 +435,7 @@ export function analyze(source: string, file: string): Analysis {
 		// Only the service type filter uses predefined labels. The rest
 		// contain user-provided names, even when they look like UI labels.
 		const text =
-			fileName === "list-filters.tsx" && raw === "option.label"
+			rules.typeFilter && raw === "option.label"
 				? `(key === "type" ? ${dynCall(raw)} : ${raw})`
 				: dynCall(raw);
 		candidates.push({
@@ -539,10 +534,7 @@ export function analyze(source: string, file: string): Analysis {
 				if (column?.type === "StringLiteral") handleBranch(column);
 			return;
 		}
-		const extraLabel =
-			(fileName === "gpu-support.tsx" && node.name.name === "value") ||
-			(fileName === "handle-tag.tsx" && node.name.name === "name") ||
-			(fileName === "sandbox-panel.tsx" && node.name.name === "meta");
+		const extraLabel = rules.attribute === node.name.name;
 		if ((!TRANSLATABLE_ATTRS.has(node.name.name) && !extraLabel) || !node.value)
 			return;
 		if (node.value.type === "StringLiteral") {
@@ -596,7 +588,7 @@ export function analyze(source: string, file: string): Analysis {
 	};
 
 	const handleChildContainer = (node: B.JSXExpressionContainer) => {
-		if (fileName === "list-states.tsx" && node.start != null) {
+		if (rules.listToolbar && node.start != null) {
 			const phrase = "{count} {count === 1 ? noun : plural}";
 			const fn = findHookOwner();
 			if (fn && code.startsWith(phrase, node.start)) {
@@ -611,7 +603,7 @@ export function analyze(source: string, file: string): Analysis {
 		}
 		const parent = stack[stack.length - 1];
 		if (
-			path.endsWith("/docker/show/columns.tsx") &&
+			rules.statusCell &&
 			parent?.type === "JSXElement" &&
 			jsxName(parent.openingElement.name) === "StatusPill" &&
 			node.expression.type === "Identifier" &&
@@ -643,7 +635,7 @@ export function analyze(source: string, file: string): Analysis {
 		}
 		if (
 			expr.type === "ConditionalExpression" &&
-			fileName === "sign-in-requirement-settings.tsx" &&
+			rules.conditionalLabels &&
 			isDynamicUiExpr(expr.consequent)
 		)
 			wrapDynamicExpr(expr.consequent);
@@ -666,7 +658,7 @@ export function analyze(source: string, file: string): Analysis {
 		const { callee } = node;
 		// Translate table headers on render, leaving memoized column IDs intact.
 		if (
-			fileName === "show-disk-usage.tsx" &&
+			rules.tableHeaders &&
 			callee.type === "Identifier" &&
 			callee.name === "flexRender"
 		) {
@@ -694,7 +686,7 @@ export function analyze(source: string, file: string): Analysis {
 		if (
 			callee.type === "Identifier" &&
 			callee.name === "onFirewallChanged" &&
-			fileName === "show-cloud-servers.tsx" &&
+			rules.firewallFeedback &&
 			node.arguments[1]
 		) {
 			for (const branch of collectBranches(node.arguments[1]))
@@ -707,7 +699,7 @@ export function analyze(source: string, file: string): Analysis {
 		}
 		// Audit summaries combine translated labels with unmodified client names.
 		if (
-			path.includes("/proprietary/audit-logs/") &&
+			rules.auditFormatters &&
 			callee.type === "Identifier" &&
 			["describeEvent", "describeAccess"].includes(callee.name) &&
 			node.arguments.length === 1 &&
@@ -783,7 +775,7 @@ export function analyze(source: string, file: string): Analysis {
 		switch (node.type) {
 			case "MemberExpression":
 				if (
-					fileName === "show-notifications.tsx" &&
+					rules.eventLabels &&
 					node.object.type === "Identifier" &&
 					node.object.name === "event" &&
 					node.property.type === "Identifier" &&
@@ -794,7 +786,7 @@ export function analyze(source: string, file: string): Analysis {
 			case "StringLiteral": {
 				const parent = stack.at(-1);
 				if (
-					fileName === "show-notifications.tsx" &&
+					rules.eventLabels &&
 					parent?.type === "ConditionalExpression" &&
 					["No events", "project", "projects"].includes(node.value)
 				)
@@ -802,19 +794,13 @@ export function analyze(source: string, file: string): Analysis {
 				break;
 			}
 			case "ArrayExpression":
-				if (
-					[
-						"add-sandbox.tsx",
-						"add-invitation.tsx",
-						"handle-vault-provider.tsx",
-					].includes(fileName)
-				) {
+				if (rules.tupleLabels) {
 					const label = node.elements[1];
 					if (label?.type === "StringLiteral" && isProse(label.value))
 						keys.set(label.value, label.loc?.start.line ?? 0);
 				}
 				if (
-					fileName === "show-billing.tsx" &&
+					rules.featureLists &&
 					node.elements.every((el) => el?.type === "StringLiteral")
 				) {
 					for (const el of node.elements)
@@ -889,16 +875,15 @@ export function analyze(source: string, file: string): Analysis {
 				if (
 					node.id.type === "Identifier" &&
 					node.init &&
-					((path.endsWith("/routes/index.tsx") && node.id.name === "msg") ||
-						displayVariables[fileName] === node.id.name)
+					node.id.name === rules.variable
 				) {
 					for (const branch of collectBranches(node.init)) handleBranch(branch);
 				}
 				if (
-					path.endsWith("/settings/sections/profile-section.tsx") &&
+					rules.variableFallback &&
 					node.init?.type === "LogicalExpression" &&
 					node.init.right.type === "StringLiteral" &&
-					node.init.right.value === "Unnamed app"
+					node.init.right.value === rules.variableFallback
 				)
 					handleBranch(node.init.right);
 				if (
@@ -969,7 +954,7 @@ export function analyze(source: string, file: string): Analysis {
 		const m = new SourcePatcher(code);
 		for (const c of candidates) m.overwrite(c.start, c.end, c.text);
 
-		const scope = JSON.stringify(translationScope(path)) ?? "";
+		const scope = JSON.stringify(rules.scope) ?? "";
 		const hook = `const { t: ${T_ALIAS} } = useTranslation(${scope});`;
 		const fns = new Set(
 			candidates.map((c) => c.fn).filter((f): f is FunctionNode => f !== null),

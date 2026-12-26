@@ -1,0 +1,153 @@
+import fs from "node:fs";
+import { parse } from "@babel/parser";
+import { components } from "./contexts.ts";
+import { injections } from "./injections.ts";
+import { joinMessages } from "./messages.ts";
+import { sourcePath } from "./source.ts";
+import { transformWithI18n } from "./vite-plugin.ts";
+
+const checks = new Map<string, string[]>([
+	[
+		"components/shared/list-states.tsx",
+		['__t("{{0}} " + (count === 1 ? noun : plural)'],
+	],
+	[
+		"components/dashboard/services/list-filters.tsx",
+		['key === "type" ?', ": option.label"],
+	],
+	[
+		"components/dashboard/docker/disk-usage/show-disk-usage.tsx",
+		["__t(__v) : __v))(header.column.columnDef.header)"],
+	],
+	[
+		"components/dashboard/settings/servers/validate-server.tsx",
+		[
+			'useTranslation("provision")',
+			'__t("Created")',
+			"Checks that the build server has",
+		],
+	],
+	[
+		"components/dashboard/database/backups/handle-backup.tsx",
+		['useTranslation("backup")', '__t("Created")'],
+	],
+	[
+		"components/dashboard/settings/destination/handle-destinations.tsx",
+		['useTranslation("destination")', '__t("Created")'],
+	],
+	[
+		"components/dashboard/settings/sections/profile-section.tsx",
+		["Created {{0}} ago"],
+	],
+	[
+		"components/dashboard/settings/api/add-api-key.tsx",
+		['useTranslation("apiKey")'],
+	],
+	[
+		"components/dashboard/settings/notifications/show-notifications.tsx",
+		['noun="notification"', '__t("No events")'],
+	],
+	[
+		"components/dashboard/docker/images/show-images.tsx",
+		["Page {{0}} of {{1}}"],
+	],
+	[
+		"components/dashboard/settings/users/project-assignments/resource-actions.tsx",
+		["{{0}} service{{1}}", "{{0}} project{{1}}"],
+	],
+	[
+		"components/dashboard/settings/billing/show-billing.tsx",
+		["{{0}} server{{1}}"],
+	],
+	[
+		"components/dashboard/settings/servers/security/exposed-ports-tab.tsx",
+		["{{0}} sensitive {{1}} public.", '__t("Listening on")'],
+	],
+	[
+		"components/dashboard/settings/notifications/project-scope.tsx",
+		["{{0}} selected project was", "{{0}} selected projects were"],
+	],
+	[
+		"components/dashboard/settings/api/api-key-access-fields.tsx",
+		["__t(__v) : __v))(ACCESS_DESCRIPTIONS[option])"],
+	],
+	[
+		"components/proprietary/audit-logs/labels.ts",
+		[
+			"translate(ACTION_CONFIG",
+			"translate(RESOURCE_LABELS",
+			"translate(AUTH_METHOD_LABELS",
+		],
+	],
+	...["audit-log-list", "audit-log-details"].map((name): [string, string[]] => [
+		`components/proprietary/audit-logs/${name}.tsx`,
+		[
+			'useTranslation("audit")',
+			"describeEvent(log, __t)",
+			"describeAccess(log, __t)",
+		],
+	]),
+	[
+		"routes/__root.tsx",
+		[
+			"__I18nProvider",
+			"__detectRequestLocale",
+			"__FallbackLanguageSwitcher",
+			"__i18nFontsCss",
+			"lang={__locale}",
+		],
+	],
+	[
+		"components/ui/form.tsx",
+		["__useFormTranslation", "__formT(String(error?.message))"],
+	],
+	[
+		"components/layouts/header.tsx",
+		["__LanguageSwitcher", "__InlineSwitcherAnchor"],
+	],
+	["components/layouts/onboarding-layout.tsx", ["__LanguageSwitcher"]],
+]);
+
+export function verify(files: string[]): number {
+	const pending = new Set([
+		...Object.keys(components),
+		...injections.keys(),
+		...checks.keys(),
+	]);
+	const failures: string[] = [];
+	let messageCount = 0;
+	for (const file of files) {
+		const name = sourcePath(file);
+		pending.delete(name);
+		const code = fs.readFileSync(file, "utf8");
+		const fail = (reason: string) =>
+			failures.push(`FAIL src/${name}: ${reason}`);
+		const rules = components[name]?.messages;
+		if (rules) {
+			messageCount += rules.length;
+			joinMessages(code, rules, (rule) =>
+				fail(`missing JSX for message rule ${rule}`),
+			);
+		}
+		try {
+			const out = transformWithI18n(code, file);
+			for (const needle of checks.get(name) ?? [])
+				if (!out?.includes(needle)) fail(`missing injected token ${needle}`);
+			parse(out ?? code, {
+				sourceType: "module",
+				plugins: file.endsWith("x") ? ["typescript", "jsx"] : ["typescript"],
+			});
+		} catch (error) {
+			fail(error instanceof Error ? error.message : String(error));
+		}
+	}
+	for (const name of pending)
+		failures.push(`FAIL src/${name}: component or injection target not found`);
+	for (const failure of failures) console.error(failure);
+	console.log(
+		failures.length
+			? `${failures.length} verification failure(s)`
+			: `OK: ${files.length} files, ${Object.keys(components).length} component rules, ${messageCount} message rules and ${checks.size} plugin checks verified`,
+	);
+	return failures.length;
+}

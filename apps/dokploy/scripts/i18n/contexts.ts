@@ -1,163 +1,196 @@
-// Context is selected by source file, never by the current URL. Shared
-// components can therefore use the same labels on any route.
-const scopes: Record<string, string> = {
-	"show-notifications.tsx": "notification",
-	"add-api-key.tsx": "apiKey",
-	"backups-stats.tsx": "backup",
-	"manage-custom-roles.tsx": "role",
-	"updates-tab.tsx": "updates",
-	"validate-server.tsx": "provision",
-	"handle-backup.tsx": "backup",
-	"handle-destinations.tsx": "destination",
-	"show-server-containers.tsx": "container",
-	"register-oidc-dialog.tsx": "oidc",
-	"handle-ssh-keys.tsx": "ssh",
-	"backup-schedules.tsx": "backup",
-	"sessions-section.tsx": "sessions",
-};
-export const translationScope = (path: string) =>
-	path.includes("/proprietary/audit-logs/")
-		? "audit"
-		: scopes[path.split("/").pop()!];
+import type { MessageRule } from "./messages.ts";
 
-// Only wrap display expressions whose values are fixed by the UI. In
-// particular, never translate arbitrary IDs, usernames, or branch names.
-export const displayBindings: Record<string, string[]> = {
-	"sessions-section.tsx": ["id", "status"],
-	"sandbox-status-badge.tsx": ["status"],
-	"show-containers.tsx": ["state"],
-	"show-compose-containers.tsx": ["action"],
-	"manage-custom-roles.tsx": ["action"],
-	"remove-user-dialog.tsx": ["verb"],
-	"add-node.tsx": ["kind"],
-	"list-filters.tsx": ["all"],
-	"show-billing.tsx": ["f", "feature"],
-	"mcp-consent.tsx": ["error"],
-	"use-resource-actions.ts": ["verb"],
-	"enterprise-feature-gate.tsx": ["ctaLabel"],
-	"since-logs-filter.tsx": ["selectedLabel"],
-	"banned-ips.tsx": ["ipError"],
-	"input.tsx": ["errorMessage"],
-};
-
-// Variable initializers that contain UI text or fallback messages.
-export const displayVariables: Record<string, string> = {
-	"banned-ips.tsx": "ipError",
-	"add-invitation.tsx": "message",
-	"update-webserver.tsx": "message",
-	"manage-custom-roles.tsx": "message",
-	"since-logs-filter.tsx": "selectedLabel",
-	"server-list.tsx": "label",
-	"manage-passkeys.tsx": "lastPasskeyWarning",
-	"export-audit-logs.tsx": "scopeNote",
-};
-
-// These JSX fragments are single sentences. Keep the original English
-// singular/plural suffix in a parameter that Chinese can omit.
-export function joinMessages(source: string, file: string) {
-	switch (file) {
-		case "project-scope.tsx":
-			return source.replace(
-				/\{unavailable\.length\} selected\{" "\}\s*\{unavailable\.length === 1 \? "project was" : "projects were"\} deleted\s+or you can't access \{unavailable\.length === 1 \? "it" : "them"\}\./,
-				"{unavailable.length === 1 ? `${unavailable.length} selected project was deleted or you can't access it.` : `${unavailable.length} selected projects were deleted or you can't access them.`}",
-			);
-		case "domains-list.tsx":
-		case "services-list.tsx":
-		case "backups-list.tsx":
-		case "backup-schedules.tsx":
-			return source
-				.replace(
-					"Show more ({shown.length - limit} left)",
-					"{`Show more (${shown.length - limit} left)`}",
-				)
-				.replace(
-					"Show all ({sorted.length})",
-					"{`Show all (${sorted.length})`}",
-				);
-
-		case "show-high-availability.tsx":
-			return source.replace(
-				/\{data.checks.length - failing.length\} of \{data.checks.length\}\{" "\}\s*requirements met/,
-				"{`${data.checks.length - failing.length} of ${data.checks.length} requirements met`}",
-			);
-		case "activity-tab.tsx":
-			return source.replace(
-				"{currentFailedPage + 1} of {failedPageCount}",
-				"{`${currentFailedPage + 1} of ${failedPageCount}`}",
-			);
-
-		case "validate-server.tsx":
-			return source.replace(
-				/Checks that the \{isBuildServer \? "build " : ""\}server has everything\s+Dokploy needs\./,
-				'{isBuildServer ? "Checks that the build server has everything Dokploy needs." : "Checks that the server has everything Dokploy needs."}',
-			);
-		case "exposed-ports-tab.tsx":
-			return source.replace(
-				/\{risky\.length\} sensitive\{" "\}\s*\{risky\.length === 1 \? "port is" : "ports are"\} public\./,
-				'{`${risky.length} sensitive ${risky.length === 1 ? "port is" : "ports are"} public.`}',
-			);
-		case "show-disk-usage.tsx":
-		case "show-docker-events.tsx":
-		case "show-images.tsx":
-		case "show-volumes.tsx":
-			return source.replace(
-				/Page \{table.getState\(\).pagination.pageIndex \+ 1\} of\{" "\}\s*\{table.getPageCount\(\)\}/,
-				"{`Page ${table.getState().pagination.pageIndex + 1} of ${table.getPageCount()}`}",
-			);
-		case "profile-section.tsx":
-			return source.replace(
-				"Created {formatDistanceToNow(new Date(key.createdAt))} ago",
-				"{`Created ${formatDistanceToNow(new Date(key.createdAt))} ago`}",
-			);
-		case "vault-import-dialog.tsx":
-		case "status-request-filter.tsx":
-		case "resource-actions.tsx":
-			return source
-				.replace(
-					/\{(selected\.size|selectedValues\.size|count)\} selected\b/,
-					"{`${$1} selected`}",
-				)
-				.replace(
-					/Import \{selected.size > 0 \? selected.size : ""\} secret\s*\{selected.size === 1 \? "" : "s"\}/,
-					'{selected.size > 0 ? `Import ${selected.size} secret${selected.size === 1 ? "" : "s"}` : "Import secrets"}',
-				);
-		case "manage-custom-roles.tsx":
-			return source
-				.replace(
-					/\{role.memberCount\} member\s*\{role.memberCount !== 1 \? "s are" : " is"\}\{" "\}\s*assigned to this role. Reassign them before\s*deleting\./,
-					'{`${role.memberCount} member${role.memberCount !== 1 ? "s are" : " is"} assigned to this role. Reassign them before deleting.`}',
-				)
-				.replace(
-					'{count} member{count === 1 ? "" : "s"}',
-					'{`${count} member${count === 1 ? "" : "s"}`}',
-				);
-		case "sign-in-requirement-settings.tsx":
-			return source
-				.replace(
-					/\{affected.length\} member\s*\{affected.length === 1 \? "" : "s"\} will be asked to/,
-					'{`${affected.length} member${affected.length === 1 ? "" : "s"} will be asked to`}',
-				)
-				.replace(
-					/\{notCovered.length\} member\s*\{notCovered.length === 1 \? "" : "s"\} sign in without a\s*password \(SSO or social\) and are not affected\./,
-					'{`${notCovered.length} member${notCovered.length === 1 ? "" : "s"} sign in without a password (SSO or social) and are not affected.`}',
-				);
-		case "delete-server-modal.tsx":
-		case "show-cloud-servers.tsx":
-			return source.replace(
-				/This server has \{services\?\.length\} service\s*\{services\?\.length === 1 \? "" : "s"\}/,
-				'{`This server has ${services?.length} service${services?.length === 1 ? "" : "s"}`}',
-			);
-		case "show-billing.tsx":
-			return source
-				.replace(
-					"of {admin?.user.serversQuantity} in your plan",
-					"{`of ${admin?.user.serversQuantity} in your plan`}",
-				)
-				.replace(
-					/\{(upgradeServerQty|admin\?\.user.serversQuantity \?\? 0)\} server\s*\{(upgradeServerQty|\(admin\?\.user.serversQuantity \?\? 0\)) !== 1 \? "s" : ""\}/g,
-					'{`${$1} server${$2 !== 1 ? "s" : ""}`}',
-				);
-		default:
-			return source;
-	}
+// Only opt in known UI expressions. Values like branch names, customer
+// labels and database identifiers must pass through unchanged.
+export interface ComponentRules {
+	scope?: string;
+	bindings?: string[];
+	literalBinding?: string;
+	variable?: string;
+	attribute?: string;
+	templateFallback?: string;
+	variableFallback?: string;
+	messages?: MessageRule[];
+	tupleLabels?: boolean;
+	auditFormatters?: boolean;
+	countToast?: boolean;
+	typeFilter?: boolean;
+	listToolbar?: boolean;
+	statusCell?: boolean;
+	conditionalLabels?: boolean;
+	tableHeaders?: boolean;
+	firewallFeedback?: boolean;
+	eventLabels?: boolean;
+	featureLists?: boolean;
 }
+
+// Keys are relative to the application src directory. Avoid basename-only
+// matching: unrelated upstream components often share the same filename.
+export const components: Record<string, ComponentRules> = {
+	"components/dashboard/application/advanced/cluster/show-high-availability.tsx":
+		{ messages: ["requirements"] },
+	"components/dashboard/application/preview-deployments/show-preview-deployments.tsx":
+		{ literalBinding: "label" },
+	"components/dashboard/compose/containers/show-compose-containers.tsx": {
+		bindings: ["action"],
+	},
+	"components/dashboard/database/backups/handle-backup.tsx": {
+		scope: "backup",
+	},
+	"components/dashboard/docker/disk-usage/show-disk-usage.tsx": {
+		tableHeaders: true,
+		messages: ["page"],
+	},
+	"components/dashboard/docker/events/show-docker-events.tsx": {
+		messages: ["page"],
+	},
+	"components/dashboard/docker/images/show-images.tsx": { messages: ["page"] },
+	"components/dashboard/docker/logs/since-logs-filter.tsx": {
+		bindings: ["selectedLabel"],
+		variable: "selectedLabel",
+	},
+	"components/dashboard/docker/show/columns.tsx": { statusCell: true },
+	"components/dashboard/docker/show/show-containers.tsx": {
+		bindings: ["state"],
+	},
+	"components/dashboard/docker/volumes/show-volumes.tsx": {
+		messages: ["page"],
+	},
+	"components/dashboard/infrastructure/server-list.tsx": { variable: "label" },
+	"components/dashboard/monitoring/server/show-server-containers.tsx": {
+		scope: "container",
+	},
+	"components/dashboard/requests/status-request-filter.tsx": {
+		messages: ["selected"],
+	},
+	"components/dashboard/sandbox/add-sandbox.tsx": { tupleLabels: true },
+	"components/dashboard/sandbox/sandbox-panel.tsx": { attribute: "meta" },
+	"components/dashboard/sandbox/sandbox-status-badge.tsx": {
+		bindings: ["status"],
+	},
+	"components/dashboard/services/backup-schedules.tsx": {
+		scope: "backup",
+		messages: ["all"],
+	},
+	"components/dashboard/services/backups-list.tsx": { messages: ["more"] },
+	"components/dashboard/services/backups-stats.tsx": { scope: "backup" },
+	"components/dashboard/services/domains-list.tsx": { messages: ["more"] },
+	"components/dashboard/services/list-filters.tsx": {
+		bindings: ["all"],
+		typeFilter: true,
+	},
+	"components/dashboard/services/services-list.tsx": { messages: ["more"] },
+	"components/dashboard/settings/api/add-api-key.tsx": { scope: "apiKey" },
+	"components/dashboard/settings/billing/show-billing.tsx": {
+		bindings: ["f", "feature"],
+		featureLists: true,
+		messages: ["planLimit", "serverCount"],
+	},
+	"components/dashboard/settings/billing/show-cloud-servers.tsx": {
+		firewallFeedback: true,
+		messages: ["serviceCount"],
+	},
+	"components/dashboard/settings/cluster/nodes/add-node.tsx": {
+		bindings: ["kind"],
+	},
+	"components/dashboard/settings/destination/handle-destinations.tsx": {
+		scope: "destination",
+	},
+	"components/dashboard/settings/notifications/project-scope.tsx": {
+		messages: ["unavailableProjects"],
+	},
+	"components/dashboard/settings/notifications/show-notifications.tsx": {
+		scope: "notification",
+		eventLabels: true,
+	},
+	"components/dashboard/settings/profile/manage-passkeys.tsx": {
+		variable: "lastPasskeyWarning",
+	},
+	"components/dashboard/settings/sections/profile-section.tsx": {
+		variableFallback: "Unnamed app",
+		messages: ["createdAgo"],
+	},
+	"components/dashboard/settings/sections/sessions-section.tsx": {
+		scope: "sessions",
+		bindings: ["id", "status"],
+	},
+	"components/dashboard/settings/servers/delete-server-modal.tsx": {
+		messages: ["serviceCount"],
+	},
+	"components/dashboard/settings/servers/gpu-support.tsx": {
+		attribute: "value",
+	},
+	"components/dashboard/settings/servers/security/activity-tab.tsx": {
+		messages: ["activityPage"],
+	},
+	"components/dashboard/settings/servers/security/banned-ips.tsx": {
+		bindings: ["ipError"],
+		variable: "ipError",
+	},
+	"components/dashboard/settings/servers/security/exposed-ports-tab.tsx": {
+		messages: ["sensitivePorts"],
+	},
+	"components/dashboard/settings/servers/security/updates-tab.tsx": {
+		scope: "updates",
+	},
+	"components/dashboard/settings/servers/validate-server.tsx": {
+		scope: "provision",
+		messages: ["serverCheck"],
+	},
+	"components/dashboard/settings/ssh-keys/handle-ssh-keys.tsx": {
+		scope: "ssh",
+	},
+	"components/dashboard/settings/tags/handle-tag.tsx": { attribute: "name" },
+	"components/dashboard/settings/users/add-invitation.tsx": {
+		variable: "message",
+		tupleLabels: true,
+	},
+	"components/dashboard/settings/users/project-assignments/remove-user-dialog.tsx":
+		{ bindings: ["verb"] },
+	"components/dashboard/settings/users/project-assignments/resource-actions.tsx":
+		{ messages: ["selected"] },
+	"components/dashboard/settings/users/project-assignments/use-resource-actions.ts":
+		{ bindings: ["verb"], countToast: true },
+	"components/dashboard/settings/users/sign-in-requirement-settings.tsx": {
+		conditionalLabels: true,
+		messages: ["affectedMembers", "unaffectedMembers"],
+	},
+	"components/dashboard/settings/vault/handle-vault-provider.tsx": {
+		tupleLabels: true,
+	},
+	"components/dashboard/settings/web-server/update-webserver.tsx": {
+		variable: "message",
+	},
+	"components/proprietary/audit-logs/audit-log-details.tsx": {
+		scope: "audit",
+		auditFormatters: true,
+	},
+	"components/proprietary/audit-logs/audit-log-list.tsx": {
+		scope: "audit",
+		auditFormatters: true,
+	},
+	"components/proprietary/audit-logs/export-audit-logs.tsx": {
+		variable: "scopeNote",
+		scope: "audit",
+	},
+	"components/proprietary/audit-logs/labels.ts": { scope: "audit" },
+	"components/proprietary/audit-logs/show-audit-logs.tsx": { scope: "audit" },
+	"components/proprietary/audit-logs/status-badge.tsx": { scope: "audit" },
+	"components/proprietary/enterprise-feature-gate.tsx": {
+		bindings: ["ctaLabel"],
+	},
+	"components/proprietary/roles/manage-custom-roles.tsx": {
+		scope: "role",
+		bindings: ["action"],
+		variable: "message",
+		messages: ["assignedMembers", "memberCount"],
+	},
+	"components/proprietary/sso/register-oidc-dialog.tsx": { scope: "oidc" },
+	"components/shared/list-states.tsx": { listToolbar: true },
+	"components/shared/vault-import-dialog.tsx": {
+		messages: ["selected", "importSecrets"],
+	},
+	"components/ui/input.tsx": { bindings: ["errorMessage"] },
+	"routes/index.tsx": { variable: "msg" },
+	"routes/mcp-consent.tsx": { bindings: ["error"], templateFallback: "an app" },
+};

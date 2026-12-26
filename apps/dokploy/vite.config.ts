@@ -35,7 +35,6 @@ const nextPublicEnv = () => {
 
 export default defineConfig(({ command }) => ({
 	plugins: [
-		// Wraps UI strings in t() at build time so the sources stay identical to upstream.
 		i18nAutoTranslate(),
 		// Dev runs Vite in middleware mode inside server/server.ts, where Start skips its SSR middleware by default.
 		tanstackStart({ vite: { installDevServerMiddleware: true } }),
