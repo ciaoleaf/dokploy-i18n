@@ -1,0 +1,195 @@
+// From apps/dokploy: pnpm exec tsx --test scripts/verify-ext.ts && pnpm run typecheck
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { parse } from "@babel/parser";
+import { traverseFast } from "@babel/types";
+import {
+	formatExtCommitDescription,
+	formatExtDeployDescription,
+	getBranchFieldPatch,
+	getComposeDefaultBranch,
+	resolvePreset,
+	validateOverrides,
+} from "@dokploy/server/ext/deploy/overrides";
+import { apiExtTemplateApply } from "@dokploy/server/ext/template/types";
+import catalog from "../src/ext/i18n/locales/zh-CN.json";
+import { resolvePreferredEnvironmentId } from "../src/ext/project/last-environment";
+import { renderExtTemplate } from "../src/ext/template/render";
+import { appRoot, sourcePath } from "./i18n/source";
+
+test("extension entry points remain connected after upstream merges", () => {
+	const dashboard = "src/components/dashboard/";
+	const entries: [string, string, number?][] = [
+		["migration.ts", "runExtMigrations("],
+		["server/api/root.ts", "...extRouters"],
+		["server/queues/deployments-queue.ts", "job.data.extOverrides"],
+		[
+			"../../packages/server/src/services/compose.ts",
+			"prepareExtComposeDeploy(",
+			2,
+		],
+		[
+			`${dashboard}application/patches/show-patches.tsx`,
+			"<ExtPatchTemplateDialog",
+		],
+		[`${dashboard}compose/general/show.tsx`, "<ExtComposeDeployPresetSettings"],
+		[`${dashboard}project/canvas.tsx`, "<ExtCanvasDeployDialog"],
+		[`${dashboard}project/canvas.tsx`, "isExtComposeDeployConfirm("],
+		[`${dashboard}project/project-page.tsx`, "useExtProjectEnvironmentId("],
+		[`${dashboard}project/service-actions.tsx`, "<ExtDeployServiceDialog"],
+		[
+			"src/routes/_app/project/$projectId.tsx",
+			"resolvePreferredEnvironmentId(",
+		],
+	];
+	for (const [file, hook, count = 1] of entries) {
+		const code = readFileSync(path.resolve(appRoot, file), "utf8");
+		assert.equal(code.split(hook).length - 1, count, `${file} ${hook}`);
+	}
+});
+
+test("extension translations are isolated, complete and preserve placeholders", () => {
+	const root = path.join(appRoot, "src/ext");
+	const keys = new Set<string>();
+	const placeholders = (s: string) => s.match(/{{[^{}]+}}/g)?.sort() ?? [];
+	for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+		if (!/\.tsx?$/.test(file)) continue;
+		const full = path.join(root, file);
+		assert.equal(sourcePath(full), "", file);
+		const ast = parse(readFileSync(full, "utf8"), {
+			sourceType: "module",
+			plugins: ["typescript", "jsx"],
+		});
+		traverseFast(ast, (node) => {
+			if (
+				node.type !== "CallExpression" ||
+				node.callee.type !== "Identifier" ||
+				node.callee.name !== "t"
+			)
+				return;
+			const key = node.arguments[0];
+			assert.ok(
+				key?.type === "StringLiteral",
+				`${file} needs a static translation key`,
+			);
+			keys.add(key.value);
+			const value = (catalog as Record<string, string>)[key.value];
+			assert.ok(value?.trim(), `${file}: ${key.value}`);
+			assert.deepEqual(
+				placeholders(value!),
+				placeholders(key.value),
+				key.value,
+			);
+		});
+	}
+	assert.deepEqual(
+		Object.keys(catalog).filter((k) => !keys.has(k)),
+		[],
+	);
+});
+
+test("deployment parameters respect enabled state and active key", () => {
+	const config = { enabled: true, supportsBranch: false, argKey: "MODE" };
+	const input = { argOverrides: { MODE: " custom " } };
+	assert.throws(() => validateOverrides(input, { ...config, enabled: false }));
+	assert.throws(() => validateOverrides(input, { ...config, argKey: "NEW" }));
+	assert.throws(() => validateOverrides({ branch: "main" }, config));
+	assert.equal(validateOverrides(input, config)?.argOverrides?.MODE, "custom");
+	assert.equal(
+		validateOverrides(
+			{ branch: "main" },
+			{ ...config, enabled: false, supportsBranch: true },
+		)?.branch,
+		"main",
+	);
+});
+test("explicit values including clear take priority over environment and presets", () => {
+	for (const MODE of ["", "custom"]) {
+		const input = { argOverrides: { MODE } };
+		assert.deepEqual(resolvePreset(input, "MODE", "env", "preset"), input);
+	}
+	assert.equal(resolvePreset(undefined, "MODE", "env", "preset"), undefined);
+	assert.equal(
+		resolvePreset(undefined, "MODE", "", "preset")?.argOverrides?.MODE,
+		"preset",
+	);
+});
+test("deployment and commit descriptions mask values", () => {
+	const input = { branch: "main", argOverrides: { MODE: "private" } };
+	assert.equal(
+		formatExtDeployDescription("manual", input),
+		"Branch: main | MODE=**** | manual",
+	);
+	assert.equal(
+		formatExtCommitDescription("abc", input),
+		"Branch: main | MODE=**** | Commit: abc",
+	);
+});
+test("branch overrides match provider fields", () => {
+	for (const sourceType of [
+		"github",
+		"gitlab",
+		"bitbucket",
+		"gitea",
+		"azure-devops",
+		"git",
+	]) {
+		const fields = getBranchFieldPatch(sourceType, "feature");
+		assert.equal(getComposeDefaultBranch({ sourceType, ...fields }), "feature");
+	}
+	assert.deepEqual(getBranchFieldPatch("raw", "feature"), {});
+});
+test("template rendering preserves unknown placeholders and Compose syntax", () => {
+	assert.equal(
+		renderExtTemplate("{{NAME}} {{unknown}} {{constructor}} ${TAG}", {
+			NAME: " app ",
+		}),
+		"app {{unknown}} {{constructor}} ${TAG}",
+	);
+});
+test("patch overwrite requires a complete version when specified", () => {
+	const input = {
+		entityId: "app",
+		entityType: "application",
+		templateId: "t",
+		filePath: "./Dockerfile",
+		content: "test",
+	};
+	assert.equal(apiExtTemplateApply.parse(input).filePath, "Dockerfile");
+	assert.throws(() =>
+		apiExtTemplateApply.parse({ ...input, expectedPatch: { patchId: "p" } }),
+	);
+	assert.throws(() =>
+		apiExtTemplateApply.parse({ ...input, filePath: "../app" }),
+	);
+});
+test("project prefers URL, then remembered environment, then default even when storage throws", () => {
+	const envs = [
+		{ environmentId: "a" },
+		{ environmentId: "b", isDefault: true },
+	];
+	const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+	try {
+		let saved = "a";
+		Object.defineProperty(globalThis, "window", {
+			configurable: true,
+			value: {
+				get localStorage() {
+					if (!saved) throw new Error("blocked");
+					return { getItem: () => saved };
+				},
+			},
+		});
+		assert.equal(resolvePreferredEnvironmentId("p", envs, "b"), "b");
+		assert.equal(resolvePreferredEnvironmentId("p", envs), "a");
+		saved = "deleted";
+		assert.equal(resolvePreferredEnvironmentId("p", envs), "b");
+		saved = "";
+		assert.equal(resolvePreferredEnvironmentId("p", envs), "b");
+	} finally {
+		if (previous) Object.defineProperty(globalThis, "window", previous);
+		else Reflect.deleteProperty(globalThis, "window");
+	}
+});
