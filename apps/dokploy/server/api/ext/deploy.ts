@@ -1,19 +1,19 @@
 import { findComposeById, IS_CLOUD } from "@dokploy/server";
 import {
-	detectComposeArgEnabled,
+	getComposeDefaultBranch,
+	validateOverrides,
+} from "@dokploy/server/ext/deploy/overrides";
+import {
 	extractArgValue,
 	getComposeBranches,
-	getComposeDefaultBranch,
 	getExtDeployProfile,
-	supportsComposeGitBranch,
+	getOverrideConfig,
 	upsertExtDeployProfile,
 } from "@dokploy/server/ext/deploy/service";
 import {
 	apiExtDeployComposeId,
 	apiExtDeploySaveConfig,
 	apiExtDeployTrigger,
-	EXT_DEFAULT_ARG_KEY,
-	type ExtDeployOverrides,
 } from "@dokploy/server/ext/deploy/types";
 import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
 import type { DeploymentJob } from "@/server/queues/queue-types";
@@ -21,20 +21,6 @@ import { myQueue } from "@/server/queues/queueSetup";
 import { deploy } from "@/server/utils/deploy";
 import { createTRPCRouter, protectedProcedure } from "../trpc";
 import { audit } from "../utils/audit";
-
-const cleanExtOverrides = (
-	input: {
-		branch?: string;
-		argOverrides?: Record<string, string>;
-	},
-	allowedArgKey: string,
-): ExtDeployOverrides | undefined => {
-	const branch = input.branch?.trim() || undefined;
-	const rawVal = input.argOverrides?.[allowedArgKey];
-	const argOverrides =
-		rawVal !== undefined ? { [allowedArgKey]: rawVal.trim() } : undefined;
-	return branch || argOverrides ? { branch, argOverrides } : undefined;
-};
 
 export const extDeployRouter = createTRPCRouter({
 	getConfig: protectedProcedure
@@ -48,15 +34,10 @@ export const extDeployRouter = createTRPCRouter({
 				findComposeById(input.composeId),
 				getExtDeployProfile(input.composeId),
 			]);
-			const argKey = profile?.argKey || EXT_DEFAULT_ARG_KEY;
-			const enabled = profile
-				? profile.enabled
-				: await detectComposeArgEnabled(
-						input.composeId,
-						[compose.env, compose.composeFile],
-						argKey,
-					);
-
+			const { argKey, enabled, supportsBranch } = await getOverrideConfig(
+				compose,
+				profile,
+			);
 			const envArgValue = extractArgValue(compose.env, argKey);
 			const defaultPreset = profile?.enabled
 				? (profile.presets[0] ?? null)
@@ -64,9 +45,9 @@ export const extDeployRouter = createTRPCRouter({
 
 			return {
 				sourceType: compose.sourceType,
-				supportsBranch: supportsComposeGitBranch(compose.sourceType),
+				supportsBranch,
 				defaultBranch: getComposeDefaultBranch(compose),
-				currentArgValue: envArgValue ?? defaultPreset,
+				currentArgValue: envArgValue?.trim() || defaultPreset,
 				argKey,
 				presets: profile?.presets ?? [],
 				enabled,
@@ -106,9 +87,10 @@ export const extDeployRouter = createTRPCRouter({
 				findComposeById(input.composeId),
 				getExtDeployProfile(input.composeId),
 			]);
-			const allowedArgKey = profile?.argKey || EXT_DEFAULT_ARG_KEY;
-			const extOverrides = cleanExtOverrides(input, allowedArgKey);
-
+			const extOverrides = validateOverrides(
+				input,
+				await getOverrideConfig(compose, profile),
+			);
 			const jobData: DeploymentJob = {
 				composeId: input.composeId,
 				titleLog: "Manual deployment",

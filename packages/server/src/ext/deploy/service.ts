@@ -12,49 +12,21 @@ import {
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { type ExtDeployProfile, extDeployProfiles } from "../schema";
+import {
+	type ComposeGitFields,
+	formatExtCommitDescription,
+	formatExtDeployDescription,
+	getBranchFieldPatch,
+	resolvePreset,
+	supportsComposeGitBranch,
+	validateOverrides,
+} from "./overrides";
 import { EXT_DEFAULT_ARG_KEY, type ExtDeployOverrides } from "./types";
 
 export type { ExtDeployOverrides } from "./types";
 
-const BRANCH_FIELD_MAP = {
-	github: "branch",
-	gitlab: "gitlabBranch",
-	bitbucket: "bitbucketBranch",
-	gitea: "giteaBranch",
-	"azure-devops": "azureDevopsBranch",
-	git: "customGitBranch",
-} as const;
-
-type GitSourceType = keyof typeof BRANCH_FIELD_MAP;
-
-interface ComposeGitFields {
-	sourceType: string;
-	branch?: string | null;
-	gitlabBranch?: string | null;
-	bitbucketBranch?: string | null;
-	giteaBranch?: string | null;
-	azureDevopsBranch?: string | null;
-	customGitBranch?: string | null;
-}
-
 const escapeRegExp = (value: string) =>
 	value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-export const supportsComposeGitBranch = (sourceType: string): boolean =>
-	sourceType in BRANCH_FIELD_MAP;
-
-export const getComposeDefaultBranch = (
-	entity: ComposeGitFields,
-): string | null => {
-	const field = BRANCH_FIELD_MAP[entity.sourceType as GitSourceType];
-	return field ? (entity[field] ?? null) : null;
-};
-
-const getBranchFieldPatch = (sourceType: string, branch?: string) => {
-	const nextBranch = branch?.trim();
-	const field = BRANCH_FIELD_MAP[sourceType as GitSourceType];
-	return nextBranch && field ? { [field]: nextBranch } : {};
-};
 
 /**
  * Merges deploy-time arg overrides into a Compose env block.
@@ -142,68 +114,28 @@ const applyExtComposeOverride = <
 	};
 };
 
-const resolveEffectiveOverrides = async (
-	composeId: string,
-	existingEnv: string | null | undefined,
-	extOverrides?: ExtDeployOverrides,
-): Promise<ExtDeployOverrides | undefined> => {
-	const profile = await getExtDeployProfile(composeId);
-	if (!profile?.enabled || profile.presets.length === 0) {
-		return extOverrides;
-	}
-
-	const argKey = profile.argKey.trim() || EXT_DEFAULT_ARG_KEY;
-	const hasExplicitOverride =
-		extOverrides?.argOverrides !== undefined &&
-		Object.hasOwn(extOverrides.argOverrides, argKey);
-	const envVal = extractArgValue(existingEnv, argKey)?.trim();
-	const firstPreset = profile.presets[0]?.trim();
-
-	if (!hasExplicitOverride && !envVal && firstPreset) {
-		return {
-			...extOverrides,
-			argOverrides: {
-				...extOverrides?.argOverrides,
-				[argKey]: firstPreset,
-			},
-		};
-	}
-
-	return extOverrides;
-};
-
-const formatSummary = (extOverrides?: ExtDeployOverrides) => {
-	if (!extOverrides) return "";
-	const parts: string[] = [];
-	if (extOverrides.branch?.trim()) {
-		parts.push(`Branch: ${extOverrides.branch.trim()}`);
-	}
-	if (extOverrides.argOverrides) {
-		for (const [key, value] of Object.entries(extOverrides.argOverrides)) {
-			if (value.trim()) parts.push(`${key}=${value.trim()}`);
-		}
-	}
-	return parts.join(" | ");
-};
-
-const formatExtDeployDescription = (
-	baseDescription: string,
-	extOverrides?: ExtDeployOverrides,
-): string => {
-	const summary = formatSummary(extOverrides);
-	if (!summary) return baseDescription;
-	return baseDescription ? `${summary} | ${baseDescription}` : summary;
-};
-
-const formatExtCommitDescription = (
-	commitHash: string,
-	extOverrides?: ExtDeployOverrides,
-): string => {
-	const summary = formatSummary(extOverrides);
-	return summary
-		? `${summary} | Commit: ${commitHash}`
-		: `Commit: ${commitHash}`;
-};
+export async function getOverrideConfig(
+	compose: ComposeGitFields & {
+		composeId: string;
+		env?: string | null;
+		composeFile?: string | null;
+	},
+	profile: ExtDeployProfile | null,
+) {
+	const argKey = profile?.argKey || EXT_DEFAULT_ARG_KEY;
+	const enabled =
+		profile?.enabled ??
+		(await detectComposeArgEnabled(
+			compose.composeId,
+			[compose.env, compose.composeFile],
+			argKey,
+		));
+	return {
+		argKey,
+		enabled,
+		supportsBranch: supportsComposeGitBranch(compose.sourceType),
+	};
+}
 
 /**
  * Single entry point used by upstream deployCompose / rebuildCompose.
@@ -211,16 +143,32 @@ const formatExtCommitDescription = (
  * and provides deployment description formatters backed by the same resolved overrides.
  */
 export const prepareExtComposeDeploy = async <
-	T extends ComposeGitFields & { composeId: string; env?: string | null },
+	T extends ComposeGitFields & {
+		composeId: string;
+		env?: string | null;
+		composeFile?: string | null;
+	},
 >(
 	composeEntity: T,
 	extOverrides?: ExtDeployOverrides,
 ) => {
-	const effectiveOverrides = await resolveEffectiveOverrides(
-		composeEntity.composeId,
-		composeEntity.env,
-		extOverrides,
-	);
+	const profile = await getExtDeployProfile(composeEntity.composeId);
+	// Recheck queued jobs against the current configuration.
+	const checked = extOverrides
+		? validateOverrides(
+				extOverrides,
+				await getOverrideConfig(composeEntity, profile),
+			)
+		: undefined;
+	const effectiveOverrides =
+		profile?.enabled && profile.presets.length
+			? resolvePreset(
+					checked,
+					profile.argKey,
+					extractArgValue(composeEntity.env, profile.argKey),
+					profile.presets[0],
+				)
+			: checked;
 	const compose = applyExtComposeOverride(composeEntity, effectiveOverrides);
 	return {
 		compose,
@@ -270,37 +218,16 @@ export const upsertExtDeployProfile = async (input: {
 	const presets = Array.from(
 		new Set(input.presets.map((p) => p.trim()).filter(Boolean)),
 	);
-	const existing = await getExtDeployProfile(input.composeId);
-
-	if (existing) {
-		const [updated] = await db
-			.update(extDeployProfiles)
-			.set({
-				argKey: input.argKey.trim(),
-				presets,
-				enabled: input.enabled,
-				updatedAt: now,
-			})
-			.where(eq(extDeployProfiles.profileConfigId, existing.profileConfigId))
-			.returning();
-		if (!updated) {
-			throw new TRPCError({
-				code: "INTERNAL_SERVER_ERROR",
-				message: "Failed to update deploy parameter config",
-			});
-		}
-		return updated;
-	}
-
+	const values = {
+		argKey: input.argKey.trim(),
+		presets,
+		enabled: input.enabled,
+		updatedAt: now,
+	};
 	const [inserted] = await db
 		.insert(extDeployProfiles)
-		.values({
-			composeId: input.composeId,
-			argKey: input.argKey.trim(),
-			presets,
-			enabled: input.enabled,
-			updatedAt: now,
-		})
+		.values({ composeId: input.composeId, ...values })
+		.onConflictDoUpdate({ target: extDeployProfiles.composeId, set: values })
 		.returning();
 	if (!inserted) {
 		throw new TRPCError({
