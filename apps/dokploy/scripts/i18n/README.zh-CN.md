@@ -6,10 +6,15 @@
 
 ## 目录结构
 
+在 `apps/dokploy/vite.config.ts` 中保留插件导入和注册，确保插件排在 TanStack Start 和 React 前面。上游组件的适配逻辑集中放在构建插件中。
+
 - `apps/dokploy/scripts/i18n/`（构建期工具）
-  - `vite-plugin.ts`：Vite 前置转换插件（编译期注入 Provider、SSR 语言检测、按语言生效的字体样式表、表单校验翻译、语言切换按钮，以及自动包裹 UI 文案）。
-  - `analyze.ts`：基于 Babel AST 的文案分析与源码改写器。
-  - `extract.ts`：命令行工具，用于增量提取多语言词条（支持 `--locale <code|all>`）与全量语法/锚点校验。
+  - `vite-plugin.ts` 和 `source.ts` 限定前端源码范围，跳过多语言运行时代码和自动生成的路由树。
+  - `injections.ts` 在构建时注入语言上下文、语言检测、字体、表单错误翻译、语言切换器和审计日志格式化逻辑。
+  - `analyze.ts` 使用 Babel 提取词条并改写界面表达式。
+  - `contexts.ts` 按相对于 `apps/dokploy/src` 的完整路径配置组件规则。例如，服务器校验页优先使用 `provision.Created`，未定义时回退到 `Created`。
+  - `messages.ts` 合并分散在 JSX 中的句子。在 `contexts.ts` 中为对应组件指定规则名。
+  - `extract.ts` 管理词库，`verify.ts` 检查组件路径、文案合并规则、转换后的语法和注入结果。
 - `apps/dokploy/src/i18n/`（运行期代码与词库）
   - `config.ts`：单一语言注册表 `LOCALE_REGISTRY`、Cookie 名称与最长前缀语言匹配规则。
   - `detect-locale.ts`：同构语言检测（SSR 读请求头 `cookie`/`accept-language`，浏览器读 `document.cookie`/`navigator.languages`）。
@@ -22,10 +27,13 @@
 
 ```bash
 # 1. 拉取并合并官方上游代码
-git fetch upstream && git merge upstream/canary
+git fetch upstream --tags
+# 同步正式版时，将 upstream/canary 替换为目标版本标签。
+git merge upstream/canary
 
-# 2. 校验全仓库 AST 转换与 4 个插件注入锚点是否正常
+# 2. 校验全仓库 AST 转换与插件注入锚点是否正常
 cd apps/dokploy
+pnpm exec tsx --test scripts/i18n/plugin.test.ts
 pnpm exec tsx scripts/i18n/extract.ts --verify
 
 # 3. 将上游新增文案以空字符串追加写入所有非默认语言词库
@@ -33,6 +41,8 @@ pnpm exec tsx scripts/i18n/extract.ts --write
 ```
 
 随后只需翻译 `apps/dokploy/src/i18n/locales/<locale>.json` 中值为 `""` 的新增词条即可（可用 `--locale <code|all>` 指定单个或全部语言），无需全量重翻。
+
+翻译后运行 `pnpm exec tsx scripts/i18n/extract.ts --locale zh-CN` 和 `pnpm run build:ui`。校验提示文件移动或句子变化时，先核对上游组件，再更新对应的插件规则与检查项。可用 `pnpm exec tsx scripts/i18n/extract.ts --dry src/routes/__root.tsx` 查看转换结果。
 
 ## 扩展其他语言
 

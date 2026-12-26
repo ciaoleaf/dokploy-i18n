@@ -11,26 +11,17 @@
 @layer base {
 	html:lang(zh-CN) {
 		--font-sans:
-			"Inter Variable",
-			"Noto Sans SC",
-			"Noto Sans CJK SC",
-			"PingFang SC",
-			"Microsoft YaHei UI",
-			system-ui,
-			sans-serif;
+			"Inter Variable", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC",
+			"Microsoft YaHei UI", system-ui, sans-serif;
 		--font-mono:
-			ui-monospace,
-			SFMono-Regular,
-			Menlo,
-			Monaco,
-			Consolas,
-			"Liberation Mono",
-			"Courier New",
-			"Noto Sans SC",
-			"Noto Sans CJK SC",
-			"PingFang SC",
-			"Microsoft YaHei UI",
-			monospace;
+			ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+			"Courier New", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC",
+			"Microsoft YaHei UI", monospace;
+	}
+
+	/* Keep short Chinese column names together in scrollable list tables. */
+	html:lang(zh-CN) .overflow-x-auto > table th.app-label {
+		word-break: keep-all;
 	}
 
 	/* Upstream styles.css hardcodes `body { font-family: "Inter Variable", sans-serif; }`. */

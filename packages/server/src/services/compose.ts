@@ -362,6 +362,7 @@ export const deployCompose = async ({
 			applicationType: "compose",
 			buildLink,
 			organizationId: compose.environment.project.organizationId,
+			projectId: compose.environment.project.projectId,
 			domains: compose.domains,
 			environmentName: compose.environment.name,
 		});
@@ -383,6 +384,7 @@ export const deployCompose = async ({
 			errorMessage,
 			buildLink,
 			organizationId: compose.environment.project.organizationId,
+			projectId: compose.environment.project.projectId,
 		});
 		throw error;
 	} finally {

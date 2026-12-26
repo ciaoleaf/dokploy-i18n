@@ -9,6 +9,9 @@
  */
 import { parse } from "@babel/parser";
 import type * as B from "@babel/types";
+import { components } from "./contexts.ts";
+import { joinMessages } from "./messages.ts";
+import { sourcePath } from "./source.ts";
 
 interface Patch {
 	start: number;
@@ -68,6 +71,7 @@ const TRANSLATABLE_ATTRS = new Set([
 	"heading",
 	"description",
 	"emptyMessage",
+	"errorMessage",
 	"hint",
 	"dropMessage",
 	"kicker",
@@ -117,7 +121,7 @@ const EXTRACT_OBJECT_KEYS = new Set([
 	"other",
 ]);
 const LABEL_COLLECTION_NAME =
-	/(LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV)$/i;
+	/(DESCRIPTIONS|SUMMARIES|ERROR_MESSAGES|LABELS?|TITLES?|GROUPS?|SECTIONS?|TABS?|STEPS?|STATUS(ES)?|NAV|RANGES?)$/i;
 const TOAST_METHODS = new Set([
 	"success",
 	"error",
@@ -214,7 +218,9 @@ interface Candidate {
 	fn: FunctionNode | null;
 }
 
-export function analyze(code: string, file: string): Analysis {
+export function analyze(source: string, file: string): Analysis {
+	const rules = components[sourcePath(file)] ?? {};
+	const code = joinMessages(source, rules.messages);
 	const nothing: Analysis = {
 		keys: new Map(),
 		apply: () => null,
@@ -262,6 +268,29 @@ export function analyze(code: string, file: string): Analysis {
 	const dynCall = (src: string, tName = T_ALIAS) =>
 		`((__v) => (typeof __v === "string" ? ${tName}(__v) : __v))(${src})`;
 
+	// pluralize(count, "service") is also nested in confirmation messages.
+	// Evaluate the count once and preserve English singular/plural wording.
+	const countMessage = (expr: B.Node) => {
+		if (
+			expr.type !== "CallExpression" ||
+			expr.callee.type !== "Identifier" ||
+			expr.callee.name !== "pluralize"
+		)
+			return;
+		const [count, noun] = expr.arguments;
+		if (
+			count?.start == null ||
+			count.end == null ||
+			noun?.type !== "StringLiteral"
+		)
+			return;
+		const key = `{{0}} ${noun.value}{{1}}`;
+		const countSource = code.slice(count.start, count.end);
+		keys.set(key, expr.loc?.start.line ?? 0);
+		return (t: string) =>
+			`((n) => ${t}(${JSON.stringify(key)}, {"0": n, "1": n === 1 ? "" : "s"}))(${countSource})`;
+	};
+
 	const handleTemplateLiteral = (tpl: B.TemplateLiteral) => {
 		if (tpl.start == null || tpl.end == null) return;
 		if (tpl.expressions.length === 0) {
@@ -273,7 +302,17 @@ export function analyze(code: string, file: string): Analysis {
 			return;
 		}
 		const staticText = tpl.quasis.map((q) => q.value.cooked ?? "").join(" ");
-		if (!hasWords(staticText)) return;
+		if (
+			!hasWords(staticText) &&
+			!(
+				rules.countToast &&
+				tpl.expressions.some(
+					(e) =>
+						e.type === "CallExpression" && calleeName(e.callee) === "pluralize",
+				)
+			)
+		)
+			return;
 		const key = normalize(
 			tpl.quasis
 				.map(
@@ -287,6 +326,17 @@ export function analyze(code: string, file: string): Analysis {
 		const line = tpl.loc?.start.line ?? 0;
 		record(tpl, key, tpl.start, tpl.end, (tName) => {
 			const exprs = tpl.expressions.map((expr) => {
+				const count = countMessage(expr);
+				if (count) return count(tName);
+				// A grammatical suffix must stay attached to its English noun.
+				if (
+					expr.type === "ConditionalExpression" &&
+					expr.consequent.type === "StringLiteral" &&
+					expr.consequent.value === "s are" &&
+					expr.start != null &&
+					expr.end != null
+				)
+					return code.slice(expr.start, expr.end);
 				if (
 					expr.type === "ConditionalExpression" &&
 					expr.consequent.type === "StringLiteral" &&
@@ -311,6 +361,28 @@ export function analyze(code: string, file: string): Analysis {
 						: JSON.stringify(expr.alternate.value);
 					return `(${testSrc} ? ${aSrc} : ${bSrc})`;
 				}
+				if (
+					rules.templateFallback &&
+					expr.type === "LogicalExpression" &&
+					expr.operator === "||" &&
+					expr.right.type === "StringLiteral" &&
+					expr.right.value === rules.templateFallback &&
+					expr.left.start != null &&
+					expr.left.end != null
+				) {
+					keys.set(expr.right.value, line);
+					return `${code.slice(expr.left.start, expr.left.end)} || ${call(expr.right.value, tName)}`;
+				}
+				if (
+					expr.type === "CallExpression" &&
+					expr.start != null &&
+					expr.end != null &&
+					/^(label|verb)\.toLowerCase\(\)$/.test(
+						code.slice(expr.start, expr.end),
+					)
+				) {
+					return `${tName}(${code.slice(expr.start, expr.end).split(".")[0]}).toLowerCase()`;
+				}
 				if (isDynamicUiExpr(expr) && expr.start != null && expr.end != null) {
 					return dynCall(code.slice(expr.start, expr.end), tName);
 				}
@@ -324,13 +396,31 @@ export function analyze(code: string, file: string): Analysis {
 	};
 
 	const isDynamicUiExpr = (expr: B.Node): boolean => {
-		if (expr.type === "Identifier") return DYNAMIC_PROP_NAMES.has(expr.name);
+		if (expr.type === "Identifier") {
+			if (expr.name === rules.literalBinding) return false;
+			return (
+				DYNAMIC_PROP_NAMES.has(expr.name) ||
+				rules.bindings?.includes(expr.name) === true
+			);
+		}
 		if (
 			expr.type === "MemberExpression" ||
 			expr.type === "OptionalMemberExpression"
 		) {
 			if (!expr.computed && expr.property.type === "Identifier") {
-				return DYNAMIC_PROP_NAMES.has(expr.property.name);
+				if (
+					expr.object.type === "Identifier" &&
+					expr.object.name === "dictionary" &&
+					["submit", "dialogDescription"].includes(expr.property.name)
+				)
+					return true;
+				// TanStack Table renders column IDs in visibility menus.
+				return (
+					DYNAMIC_PROP_NAMES.has(expr.property.name) ||
+					(expr.object.type === "Identifier" &&
+						expr.object.name === "column" &&
+						expr.property.name === "id")
+				);
 			}
 			if (
 				expr.computed &&
@@ -348,10 +438,16 @@ export function analyze(code: string, file: string): Analysis {
 		const fn = findHookOwner();
 		if (!fn) return;
 		const raw = code.slice(expr.start, expr.end);
+		// Only the service type filter uses predefined labels. The rest
+		// contain user-provided names, even when they look like UI labels.
+		const text =
+			rules.typeFilter && raw === "option.label"
+				? `(key === "type" ? ${dynCall(raw)} : ${raw})`
+				: dynCall(raw);
 		candidates.push({
 			start: expr.start,
 			end: expr.end,
-			text: dynCall(raw),
+			text,
 			fn,
 		});
 	};
@@ -435,13 +531,46 @@ export function analyze(code: string, file: string): Analysis {
 
 	const handleAttribute = (node: B.JSXAttribute) => {
 		if (node.name.type !== "JSXIdentifier") return;
-		if (!TRANSLATABLE_ATTRS.has(node.name.name) || !node.value) return;
+		if (
+			node.name.name === "columns" &&
+			node.value?.type === "JSXExpressionContainer" &&
+			node.value.expression.type === "ArrayExpression"
+		) {
+			for (const column of node.value.expression.elements)
+				if (column?.type === "StringLiteral") handleBranch(column);
+			return;
+		}
+		const extraLabel = rules.attribute === node.name.name;
+		if ((!TRANSLATABLE_ATTRS.has(node.name.name) && !extraLabel) || !node.value)
+			return;
 		if (node.value.type === "StringLiteral") {
 			const key = normalize(node.value.value);
 			const ok = ALLOW_LOWERCASE_ATTRS.has(node.name.name)
 				? hasWords(key)
 				: isProse(key);
 			if (!ok || node.value.start == null || node.value.end == null) return;
+			// Let ListToolbar choose the English plural before translating
+			// the whole count, including the appropriate measure word.
+			const parent = stack.at(-1);
+			if (
+				parent?.type === "JSXOpeningElement" &&
+				jsxName(parent.name) === "ListToolbar" &&
+				(node.name.name === "noun" || node.name.name === "plural")
+			) {
+				const line = node.loc?.start.line ?? 0;
+				keys.set(`{{0}} ${key}`, line);
+				if (
+					node.name.name === "noun" &&
+					!parent.attributes.some(
+						(attr) =>
+							attr.type === "JSXAttribute" &&
+							attr.name.type === "JSXIdentifier" &&
+							attr.name.name === "plural",
+					)
+				)
+					keys.set(`{{0}} ${key}s`, line);
+				return;
+			}
 			record(
 				node,
 				key,
@@ -465,10 +594,57 @@ export function analyze(code: string, file: string): Analysis {
 	};
 
 	const handleChildContainer = (node: B.JSXExpressionContainer) => {
+		if (rules.listToolbar && node.start != null) {
+			const phrase = "{count} {count === 1 ? noun : plural}";
+			const fn = findHookOwner();
+			if (fn && code.startsWith(phrase, node.start)) {
+				candidates.push({
+					start: node.start,
+					end: node.start + phrase.length,
+					text: `{${T_ALIAS}("{{0}} " + (count === 1 ? noun : plural), { "0": count })}`,
+					fn,
+				});
+				return;
+			}
+		}
 		const parent = stack[stack.length - 1];
+		if (
+			rules.statusCell &&
+			parent?.type === "JSXElement" &&
+			jsxName(parent.openingElement.name) === "StatusPill" &&
+			node.expression.type === "Identifier" &&
+			node.expression.name === "value" &&
+			node.expression.start != null &&
+			node.expression.end != null
+		) {
+			candidates.push({
+				start: node.expression.start,
+				end: node.expression.end,
+				text: dynCall("value", T_GLOBAL_ALIAS),
+				fn: null,
+			});
+			return;
+		}
 		if (parent?.type !== "JSXElement" && parent?.type !== "JSXFragment") return;
 		if (node.expression.type === "JSXEmptyExpression") return;
 		const expr = node.expression;
+		const count = countMessage(expr);
+		if (count && expr.start != null && expr.end != null) {
+			const fn = findHookOwner() ?? null;
+			candidates.push({
+				start: expr.start,
+				end: expr.end,
+				text: count(fn ? T_ALIAS : T_GLOBAL_ALIAS),
+				fn,
+			});
+			return;
+		}
+		if (
+			expr.type === "ConditionalExpression" &&
+			rules.conditionalLabels &&
+			isDynamicUiExpr(expr.consequent)
+		)
+			wrapDynamicExpr(expr.consequent);
 		const literals = collectBranches(expr);
 		if (literals.length > 0) {
 			for (const literal of literals) handleBranch(literal, true);
@@ -486,6 +662,65 @@ export function analyze(code: string, file: string): Analysis {
 
 	const handleCall = (node: B.CallExpression) => {
 		const { callee } = node;
+		// Translate table headers on render, leaving memoized column IDs intact.
+		if (
+			rules.tableHeaders &&
+			callee.type === "Identifier" &&
+			callee.name === "flexRender"
+		) {
+			const header = node.arguments[0];
+			if (
+				header?.type === "MemberExpression" &&
+				header.property.type === "Identifier" &&
+				header.property.name === "header"
+			)
+				wrapDynamicExpr(header);
+		}
+		// FormMessage translates validation messages at render time. Never
+		// localize schema definitions or change the values being validated.
+		if (
+			callee.type === "MemberExpression" &&
+			/^(min|max|regex|email|url|gte|refine|nonempty)$/.test(
+				calleeName(callee) ?? "",
+			)
+		) {
+			for (const arg of node.arguments) {
+				if (arg.type === "StringLiteral" && /^[A-Z].* /.test(arg.value))
+					keys.set(arg.value, arg.loc?.start.line ?? 0);
+			}
+		}
+		if (
+			callee.type === "Identifier" &&
+			callee.name === "onFirewallChanged" &&
+			rules.firewallFeedback &&
+			node.arguments[1]
+		) {
+			for (const branch of collectBranches(node.arguments[1]))
+				handleBranch(branch);
+		}
+		if (callee.type === "Identifier" && callee.name === "textField") {
+			const label = node.arguments[1];
+			if (label?.type === "StringLiteral")
+				keys.set(label.value, label.loc?.start.line ?? 0);
+		}
+		// Audit summaries combine translated labels with unmodified client names.
+		if (
+			rules.auditFormatters &&
+			callee.type === "Identifier" &&
+			["describeEvent", "describeAccess"].includes(callee.name) &&
+			node.arguments.length === 1 &&
+			node.end != null
+		) {
+			const fn = findHookOwner();
+			if (fn)
+				candidates.push({
+					start: node.end - 1,
+					end: node.end - 1,
+					text: `, ${T_ALIAS}`,
+					fn,
+				});
+			return;
+		}
 		// Calls that already use t() only contribute their keys.
 		if (
 			callee.type === "Identifier" &&
@@ -520,6 +755,14 @@ export function analyze(code: string, file: string): Analysis {
 		if (first) {
 			for (const literal of collectBranches(first)) handleBranch(literal);
 		}
+		if (
+			first?.type === "MemberExpression" &&
+			first.object.type === "Identifier" &&
+			["dictionary", "action"].includes(first.object.name) &&
+			first.property.type === "Identifier" &&
+			["success", "error"].includes(first.property.name)
+		)
+			wrapDynamicExpr(first);
 		const options = node.arguments[1];
 		if (options?.type === "ObjectExpression") {
 			for (const prop of options.properties) {
@@ -536,6 +779,41 @@ export function analyze(code: string, file: string): Analysis {
 
 	const walk = (node: B.Node) => {
 		switch (node.type) {
+			case "MemberExpression":
+				if (
+					rules.eventLabels &&
+					node.object.type === "Identifier" &&
+					node.object.name === "event" &&
+					node.property.type === "Identifier" &&
+					node.property.name === "label"
+				)
+					wrapDynamicExpr(node);
+				break;
+			case "StringLiteral": {
+				const parent = stack.at(-1);
+				if (
+					rules.eventLabels &&
+					parent?.type === "ConditionalExpression" &&
+					["No events", "project", "projects"].includes(node.value)
+				)
+					handleStringLiteral(node, true);
+				break;
+			}
+			case "ArrayExpression":
+				if (rules.tupleLabels) {
+					const label = node.elements[1];
+					if (label?.type === "StringLiteral" && isProse(label.value))
+						keys.set(label.value, label.loc?.start.line ?? 0);
+				}
+				if (
+					rules.featureLists &&
+					node.elements.every((el) => el?.type === "StringLiteral")
+				) {
+					for (const el of node.elements)
+						if (el?.type === "StringLiteral" && el.value.includes(" "))
+							keys.set(el.value, el.loc?.start.line ?? 0);
+				}
+				break;
 			case "JSXText":
 				handleText(node);
 				break;
@@ -561,6 +839,30 @@ export function analyze(code: string, file: string): Analysis {
 				}
 				break;
 			case "ObjectProperty":
+				if (
+					node.key.type === "Identifier" &&
+					node.key.name === "description" &&
+					node.value.type === "Identifier" &&
+					node.value.name === "COMPOSE_REDEPLOY_TOAST"
+				)
+					wrapDynamicExpr(node.value);
+
+				if (
+					node.key.type === "Identifier" &&
+					[
+						"success",
+						"error",
+						"all",
+						"ctaLabel",
+						"dialogDescription",
+						"successMessage",
+					].includes(node.key.name)
+				) {
+					for (const str of collectBranches(node.value)) {
+						if (str.type === "StringLiteral" && /^[A-Z]/.test(str.value))
+							keys.set(str.value, str.loc?.start.line ?? 0);
+					}
+				}
 				// Metadata & Zod validation messages are translated at render time, so only collect their keys.
 				if (
 					node.key.type === "Identifier" &&
@@ -576,6 +878,28 @@ export function analyze(code: string, file: string): Analysis {
 				}
 				break;
 			case "VariableDeclarator":
+				if (
+					node.id.type === "Identifier" &&
+					node.init &&
+					node.id.name === rules.variable
+				) {
+					for (const branch of collectBranches(node.init)) handleBranch(branch);
+				}
+				if (
+					rules.variableFallback &&
+					node.init?.type === "LogicalExpression" &&
+					node.init.right.type === "StringLiteral" &&
+					node.init.right.value === rules.variableFallback
+				)
+					handleBranch(node.init.right);
+				if (
+					node.id.type === "Identifier" &&
+					["RESTART_MESSAGE", "COMPOSE_REDEPLOY_TOAST"].includes(
+						node.id.name,
+					) &&
+					node.init?.type === "StringLiteral"
+				)
+					keys.set(node.init.value, node.loc?.start.line ?? 0);
 				// Collect string values from label lookup maps / group arrays (e.g. SECTION_LABELS, SETTINGS_GROUPS).
 				if (
 					node.id.type === "Identifier" &&
@@ -636,7 +960,8 @@ export function analyze(code: string, file: string): Analysis {
 		const m = new SourcePatcher(code);
 		for (const c of candidates) m.overwrite(c.start, c.end, c.text);
 
-		const hook = `const { t: ${T_ALIAS} } = useTranslation();`;
+		const scope = JSON.stringify(rules.scope) ?? "";
+		const hook = `const { t: ${T_ALIAS} } = useTranslation(${scope});`;
 		const fns = new Set(
 			candidates.map((c) => c.fn).filter((f): f is FunctionNode => f !== null),
 		);
