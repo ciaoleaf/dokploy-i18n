@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { SERVICE_TYPE_OPTIONS } from "~/components/shared/service-type-icon";
 import { Button } from "~/components/ui/button";
+import { useExtComposeSettingsPrefetch } from "~/ext";
 import { useSoloCard } from "~/hooks/use-solo-card";
 import { cn } from "~/lib/utils";
 import { ServiceActions } from "./service-actions";
@@ -79,6 +80,9 @@ export const ServicePanel = ({
 	const current = settingsTarget
 		? "settings"
 		: (tabs.find((s) => s.id === tab) ?? tabs[0])?.id;
+	const prefetchSettings = useExtComposeSettingsPrefetch(
+		service.type === "compose" && current !== "settings" ? service.id : undefined,
+	);
 
 	const setTab = (id?: string) =>
 		navigate({
@@ -269,6 +273,8 @@ export const ServicePanel = ({
 							type="button"
 							role="tab"
 							aria-selected={s.id === current}
+							onMouseEnter={s.id === "settings" ? prefetchSettings : undefined}
+							onFocus={s.id === "settings" ? prefetchSettings : undefined}
 							onClick={() => setTab(s.id)}
 							className="h-10 flex-none px-2.5 text-[13px] text-muted-foreground hover:text-foreground aria-selected:text-foreground aria-selected:shadow-[inset_0_-1px_0_var(--foreground)]"
 						>

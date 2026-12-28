@@ -1,4 +1,5 @@
 export { ExtComposeDeployPresetSettings } from "./deploy/compose-deploy-preset-settings";
+export { useExtComposeSettingsPrefetch } from "./deploy/use-compose-settings-prefetch";
 export {
 	ExtCanvasDeployDialog,
 	ExtDeployServiceDialog,
