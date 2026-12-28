@@ -10,7 +10,7 @@ import { useExtTranslation } from "~/ext/i18n";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 
-const DEFAULT_ARG_KEY = "BUILD_ARGS";
+const DEFAULT_ARG_KEY = "MAVEN_PROFILE";
 const ARG_KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 interface Props {
@@ -223,7 +223,7 @@ export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 							onChange={(e) => setDraftArgKey(e.target.value)}
 							aria-invalid={!isArgKeyValid}
 							className="max-w-xs font-mono text-sm placeholder:font-sans"
-							placeholder={t("e.g. BUILD_ARGS, BUILD_ENV")}
+							placeholder={t("e.g. MAVEN_PROFILE, BUILD_ARGS")}
 						/>
 						{!isArgKeyValid && (
 							<p className="text-xs text-destructive">

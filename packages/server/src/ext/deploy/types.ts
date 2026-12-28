@@ -1,7 +1,7 @@
 import { VALID_BRANCH_REGEX } from "@dokploy/server/utils/git-branch-validation";
 import { z } from "zod";
 
-export const EXT_DEFAULT_ARG_KEY = "BUILD_ARGS";
+export const EXT_DEFAULT_ARG_KEY = "MAVEN_PROFILE";
 
 const extDeployArgKeySchema = z
 	.string()

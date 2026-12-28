@@ -37,7 +37,7 @@ import { useExtTranslation } from "~/ext/i18n";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 
-const DEFAULT_ARG_KEY = "BUILD_ARGS";
+const DEFAULT_ARG_KEY = "MAVEN_PROFILE";
 
 interface ExtDeployableService {
 	id: string;
