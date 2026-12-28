@@ -42,7 +42,20 @@ pnpm exec tsx scripts/i18n/extract.ts --write
 
 随后只需翻译 `apps/dokploy/src/i18n/locales/<locale>.json` 中值为 `""` 的新增词条即可（可用 `--locale <code|all>` 指定单个或全部语言），无需全量重翻。
 
-翻译后运行 `pnpm exec tsx scripts/i18n/extract.ts --locale zh-CN` 和 `pnpm run build:ui`。校验提示文件移动或句子变化时，先核对上游组件，再更新对应的插件规则与检查项。可用 `pnpm exec tsx scripts/i18n/extract.ts --dry src/routes/__root.tsx` 查看转换结果。
+翻译后运行 `pnpm exec tsx scripts/i18n/extract.ts --locale zh-CN` 和 `pnpm run build:ui`。如果校验提示文件移动或文案变化，先核对上游组件，再更新对应的插件规则和检查项。
+
+### 检查上游改动中的漏翻
+
+提取结果为 0 条待翻译，表示扫描器识别的词条都有译文。对照上游差异检查新增的动态文案，尤其是数组拼接、对象解构和通知中的变量。用 `--dry` 查看转换后的代码，确认界面显示的文案会调用翻译函数，服务名等用户数据保持原值。
+
+```bash
+pnpm exec tsx scripts/i18n/extract.ts --dry src/components/dashboard/projects/project-card.tsx
+pnpm exec tsx scripts/i18n/extract.ts --dry src/components/dashboard/project/bulk-actions.tsx
+```
+
+项目卡片的服务和环境数量复用现有的单复数词条。批量操作从 `ACTIONS` 提取 `done` 状态，在成功通知中翻译状态和服务数量。遇到类似写法时，先在 `contexts.ts` 中限定组件路径，再补充转换规则和回归测试。`classNames` 中的样式值会跳过提取。
+
+本地预览时，打开侧边栏底部的账号菜单，确认语言切换器位于主题切换下方。首次配置页面的切换器位于页脚。如果菜单注入失败，页面角落会显示备用切换器。
 
 ## 扩展其他语言
 
