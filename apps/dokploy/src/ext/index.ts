@@ -4,7 +4,6 @@ export {
 	ExtDeployServiceDialog,
 	isExtComposeDeployConfirm,
 } from "./deploy/deploy-service-dialog";
-export { useExtComposeSettingsPrefetch } from "./deploy/use-compose-settings-prefetch";
 export {
 	resolvePreferredEnvironmentId,
 	useExtProjectEnvironmentId,

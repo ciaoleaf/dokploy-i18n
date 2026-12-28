@@ -41,7 +41,6 @@ test("extension entry points remain connected after upstream merges", () => {
 		[`${dashboard}project/services-grid.tsx`, "useNodeActions("],
 		[`${dashboard}project/project-page.tsx`, "useExtProjectEnvironmentId("],
 		[`${dashboard}project/service-panel.tsx`, "orderExtSettings("],
-		[`${dashboard}project/service-panel.tsx`, "useExtComposeSettingsPrefetch("],
 		[`${dashboard}project/service-actions.tsx`, "<ExtDeployServiceDialog"],
 		[
 			"src/routes/_app/project/$projectId.tsx",
