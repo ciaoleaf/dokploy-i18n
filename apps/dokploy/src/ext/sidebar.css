@@ -1,0 +1,13 @@
+/* Only the expanded desktop sidebar has group labels inside an aside. */
+aside nav:has(> div > .app-label) {
+	gap: 1.75rem;
+
+	& > div,
+	& div:has(> a) {
+		gap: 0.25rem;
+	}
+
+	& :is(a, button) {
+		height: 2.5rem;
+	}
+}
