@@ -503,7 +503,7 @@ export const TemplateEditView = ({
 							</div>
 							<Button
 								type="button"
-								size="xs"
+								size="sm"
 								variant="outline"
 								className="shrink-0"
 								onClick={() => handleAddDetectedVariables(missingKeys)}

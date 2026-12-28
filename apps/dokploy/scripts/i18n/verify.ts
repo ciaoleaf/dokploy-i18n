@@ -102,7 +102,7 @@ const checks = new Map<string, string[]>([
 		["__useFormTranslation", "__formT(String(error?.message))"],
 	],
 	[
-		"components/layouts/header.tsx",
+		"components/layouts/user-menu.tsx",
 		["__LanguageSwitcher", "__InlineSwitcherAnchor"],
 	],
 	["components/layouts/onboarding-layout.tsx", ["__LanguageSwitcher"]],

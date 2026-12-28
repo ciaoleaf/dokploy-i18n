@@ -108,7 +108,7 @@ export const ExtPatchTemplateDialog = ({
 		>
 			<DialogTrigger asChild>
 				{trigger ?? (
-					<Button size="xs" variant="outline">
+					<Button size="sm" variant="outline">
 						<FileCode2 className="size-3.5" />
 						{t("From template")}
 					</Button>

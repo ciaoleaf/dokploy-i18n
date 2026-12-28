@@ -396,7 +396,9 @@ export const deployCompose = async ({
 			if (commitInfo) {
 				await updateDeployment(deployment.deploymentId, {
 					title: commitInfo.message,
-					description: formatCommitDescription(commitInfo.hash),
+					description: descriptionLog.startsWith("Tag: ")
+						? formatDescription(`${descriptionLog}\nCommit: ${commitInfo.hash}`)
+						: formatCommitDescription(commitInfo.hash),
 				});
 			}
 		}

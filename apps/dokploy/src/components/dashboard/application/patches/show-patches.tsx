@@ -74,7 +74,7 @@ export const ShowPatches = ({ id, type }: Props) => {
 	const createButton = canEdit && (
 		<div className="flex items-center gap-2">
 			<ExtPatchTemplateDialog entityId={id} entityType={type} />
-			<Button size="xs" onClick={handleOpenEditor} isLoading={isLoadingRepo}>
+			<Button size="sm" onClick={handleOpenEditor} isLoading={isLoadingRepo}>
 				<Plus className="size-3.5" />
 				Create patch
 			</Button>
@@ -105,7 +105,7 @@ export const ShowPatches = ({ id, type }: Props) => {
 								dimmed={!patch.enabled}
 								title={
 									<>
-										<span className="truncate font-mono text-[13px]">
+										<span className="truncate font-mono text-[14px]">
 											{patch.filePath}
 										</span>
 										<span

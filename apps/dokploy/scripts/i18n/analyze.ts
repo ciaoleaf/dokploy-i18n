@@ -291,6 +291,36 @@ export function analyze(source: string, file: string): Analysis {
 			`((n) => ${t}(${JSON.stringify(key)}, {"0": n, "1": n === 1 ? "" : "s"}))(${countSource})`;
 	};
 
+	const handleProjectCount = (tpl: B.TemplateLiteral) => {
+		const [count, unit] = tpl.expressions;
+		if (tpl.start == null || tpl.end == null || count?.type !== "Identifier")
+			return;
+		const environments =
+			tpl.expressions.length === 1 &&
+			tpl.quasis[1]?.value.cooked === " environments";
+		if (
+			!environments &&
+			!(
+				unit?.type === "ConditionalExpression" &&
+				unit.consequent.type === "StringLiteral" &&
+				unit.consequent.value === "service" &&
+				unit.alternate.type === "StringLiteral" &&
+				unit.alternate.value === "services"
+			)
+		)
+			return;
+		const key = environments ? "{{0}} environment{{1}}" : "{{0}} service{{1}}";
+		const suffix = environments ? '"s"' : `${count.name} === 1 ? "" : "s"`;
+		record(
+			tpl,
+			key,
+			tpl.start,
+			tpl.end,
+			(t) =>
+				`${t}(${JSON.stringify(key)}, {"0": ${count.name}, "1": ${suffix}})`,
+		);
+	};
+
 	const handleTemplateLiteral = (tpl: B.TemplateLiteral) => {
 		if (tpl.start == null || tpl.end == null) return;
 		if (tpl.expressions.length === 0) {
@@ -308,7 +338,9 @@ export function analyze(source: string, file: string): Analysis {
 				rules.countToast &&
 				tpl.expressions.some(
 					(e) =>
-						e.type === "CallExpression" && calleeName(e.callee) === "pluralize",
+						e.type === "CallExpression" &&
+						(calleeName(e.callee) === "pluralize" ||
+							(rules.bulkActions && calleeName(e.callee) === "countServices")),
 				)
 			)
 		)
@@ -840,6 +872,22 @@ export function analyze(source: string, file: string): Analysis {
 				break;
 			case "ObjectProperty":
 				if (
+					rules.bulkActions &&
+					node.key.type === "Identifier" &&
+					node.key.name === "done" &&
+					node.value.type === "StringLiteral"
+				)
+					keys.set(node.value.value, node.loc?.start.line ?? 0);
+				if (
+					stack.some(
+						(parent) =>
+							parent.type === "ObjectProperty" &&
+							parent.key.type === "Identifier" &&
+							parent.key.name === "classNames",
+					)
+				)
+					break;
+				if (
 					node.key.type === "Identifier" &&
 					node.key.name === "description" &&
 					node.value.type === "Identifier" &&
@@ -878,6 +926,41 @@ export function analyze(source: string, file: string): Analysis {
 				}
 				break;
 			case "VariableDeclarator":
+				if (
+					rules.bulkActions &&
+					node.id.type === "Identifier" &&
+					node.id.name === "countServices" &&
+					node.init?.type === "ArrowFunctionExpression" &&
+					node.init.body.type === "TemplateLiteral"
+				)
+					handleProjectCount(node.init.body);
+				if (
+					rules.projectSummary &&
+					node.id.type === "Identifier" &&
+					node.id.name === "summary" &&
+					node.init?.type === "CallExpression"
+				) {
+					const summary = node.init;
+
+					// The summary is an array followed by filter and join calls.
+					const join = summary.callee;
+					const filter = join.type === "MemberExpression" ? join.object : null;
+					const source =
+						filter?.type === "CallExpression" &&
+						filter.callee.type === "MemberExpression"
+							? filter.callee.object
+							: null;
+					if (source?.type === "ArrayExpression") {
+						for (const item of source.elements) {
+							if (!item) continue;
+							for (const branch of collectBranches(item)) {
+								if (branch.type === "StringLiteral")
+									handleStringLiteral(branch);
+								else handleProjectCount(branch);
+							}
+						}
+					}
+				}
 				if (
 					node.id.type === "Identifier" &&
 					node.init &&

@@ -14,6 +14,8 @@ export interface ComponentRules {
 	tupleLabels?: boolean;
 	auditFormatters?: boolean;
 	countToast?: boolean;
+	projectSummary?: boolean;
+	bulkActions?: boolean;
 	typeFilter?: boolean;
 	listToolbar?: boolean;
 	statusCell?: boolean;
@@ -27,6 +29,12 @@ export interface ComponentRules {
 // Keys are relative to the application src directory. Avoid basename-only
 // matching: unrelated upstream components often share the same filename.
 export const components: Record<string, ComponentRules> = {
+	"components/dashboard/projects/project-card.tsx": { projectSummary: true },
+	"components/dashboard/project/bulk-actions.tsx": {
+		bulkActions: true,
+		bindings: ["done"],
+		countToast: true,
+	},
 	"components/dashboard/application/advanced/cluster/show-high-availability.tsx":
 		{ messages: ["requirements"] },
 	"components/dashboard/application/preview-deployments/show-preview-deployments.tsx":

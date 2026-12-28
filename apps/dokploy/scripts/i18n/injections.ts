@@ -126,13 +126,13 @@ const patchFormUi = (code: string): string =>
 	);
 
 /**
- * Injects the inline LanguageSwitcher into the account menu in header.tsx.
+ * Injects the inline LanguageSwitcher into the sidebar account menu.
  * If an upstream refactor changes the anchor, this safely no-ops and
  * FallbackLanguageSwitcher automatically appears in the corner.
  */
-const patchHeaderLayout = (code: string): string =>
+const patchUserMenu = (code: string): string =>
 	applyAtomicPatch(
-		"header.tsx",
+		"user-menu.tsx",
 		code,
 		[
 			`import { Languages as __I18nLanguagesIcon } from "lucide-react";`,
@@ -144,19 +144,18 @@ const patchHeaderLayout = (code: string): string =>
 				pattern: /(<ThemeSwitcher\s*\/>\s*<\/div>)/,
 				replacement:
 					"$1\n" +
-					`\t\t\t\t\t\t<div className="mt-1.5 flex h-8 items-center justify-between px-1.5 text-sm">\n` +
+					`\t\t\t\t\t\t<div className="flex h-7 items-center justify-between px-1.5 text-sm">\n` +
 					`\t\t\t\t\t\t\t<span className="flex items-center gap-1.5">\n` +
-					`\t\t\t\t\t\t\t\t<__I18nLanguagesIcon className="size-4 text-muted-foreground" />\n` +
+					`\t\t\t\t\t\t\t\t<__I18nLanguagesIcon className="size-3.5 text-muted-foreground" />\n` +
 					"\t\t\t\t\t\t\t\tLanguage\n" +
 					"\t\t\t\t\t\t\t</span>\n" +
 					"\t\t\t\t\t\t\t<__LanguageSwitcher />\n" +
 					"\t\t\t\t\t\t</div>",
 			},
 			{
-				name: "Header root element",
-				pattern:
-					/(export const Header = \(\) => \{[\s\S]*?return \(\s*<header\b[^>]*>)/,
-				replacement: "$1<__InlineSwitcherAnchor />",
+				name: "Account menu trigger",
+				pattern: /(<DropdownMenuTrigger\b)/,
+				replacement: "<__InlineSwitcherAnchor />\n\t\t\t$1",
 			},
 		],
 	);
@@ -211,7 +210,7 @@ const patchAuditLabels = (code: string) =>
 export const injections = new Map<string, (code: string) => string>([
 	["routes/__root.tsx", patchRootRoute],
 	["components/ui/form.tsx", patchFormUi],
-	["components/layouts/header.tsx", patchHeaderLayout],
+	["components/layouts/user-menu.tsx", patchUserMenu],
 	["components/layouts/onboarding-layout.tsx", patchOnboardingLayout],
 	["components/proprietary/audit-logs/labels.ts", patchAuditLabels],
 ]);

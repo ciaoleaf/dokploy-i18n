@@ -421,7 +421,7 @@ export const ExtDeployServiceDialog = ({
 										<Button
 											type="button"
 											variant="ghost"
-											size="xs"
+											size="sm"
 											className="text-muted-foreground"
 											disabled={branchesQuery.isFetching}
 											onClick={() => branchesQuery.refetch()}

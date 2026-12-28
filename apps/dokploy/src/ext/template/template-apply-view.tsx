@@ -205,7 +205,7 @@ export const TemplateApplyView = ({
 						<Button
 							type="button"
 							variant="ghost"
-							size="xs"
+							size="sm"
 							className="text-muted-foreground"
 							onClick={() => onEditTemplate(selectedTemplate)}
 						>
@@ -280,7 +280,7 @@ export const TemplateApplyView = ({
 						<Button
 							type="button"
 							variant="ghost"
-							size="xs"
+							size="sm"
 							className="text-muted-foreground"
 							onClick={() => setManualContent(null)}
 						>
