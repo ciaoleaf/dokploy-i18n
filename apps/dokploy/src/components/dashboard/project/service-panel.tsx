@@ -58,6 +58,17 @@ export const ServicePanel = ({
 	const navigate = route.useNavigate();
 	const visible = sections.filter((s) => !s.hidden);
 	const settings = visible.filter((s) => s.settings);
+
+	// Keep patches next to the source they modify in both the navigation and the settings page.
+	const patchesIndex = settings.findIndex((s) => s.id === "patches");
+	if (patchesIndex !== -1 && settings.some((s) => s.id === "general")) {
+		const [patches] = settings.splice(patchesIndex, 1);
+		if (patches) {
+			const sourceIndex = settings.findIndex((s) => s.id === "general");
+			settings.splice(sourceIndex + 1, 0, patches);
+		}
+	}
+
 	const tabs = [
 		...visible.filter((s) => !s.settings),
 		...(settings.length
