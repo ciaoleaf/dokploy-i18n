@@ -1823,6 +1823,7 @@
 	"GB NVMe ·": "GB NVMe ·",
 	"GB RAM": "GB 内存",
 	"GB RAM ·": "GB 内存 ·",
+	"General": "常规",
 	"Generate": "生成",
 	"Generate command": "生成命令",
 	"Generate new backup codes to replace your existing ones. This will invalidate all previous backup codes.": "生成新的恢复码以替换现有恢复码。此前所有的恢复码都将失效。",

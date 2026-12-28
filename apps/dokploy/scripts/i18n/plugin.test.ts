@@ -57,6 +57,20 @@ test("preview branch and tag names pass through unchanged", () => {
 	assert.equal(transformWithI18n(code, file), null);
 });
 
+test("extract both service tab labels and translate them at render time", () => {
+	const file = path.join(
+		sourceRoot,
+		"components/dashboard/project/service-panel.tsx",
+	);
+	const code = `export const ServicePanel = ({ hasSource }) => {
+		const tab = { label: hasSource ? "General" : "Settings" };
+		return <button>{tab.label}</button>;
+	};`;
+	const result = analyze(code, file);
+	assert.deepEqual([...result.keys.keys()], ["General", "Settings"]);
+	assert.match(result.apply() ?? "", /__t\(__v\).*\(tab\.label\)/);
+});
+
 test("extract visible titles but skip CSS in classNames", () => {
 	const source = `const options = {
 		title: "Server settings",

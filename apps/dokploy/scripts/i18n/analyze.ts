@@ -914,15 +914,22 @@ export function analyze(source: string, file: string): Analysis {
 				// Metadata & Zod validation messages are translated at render time, so only collect their keys.
 				if (
 					node.key.type === "Identifier" &&
-					EXTRACT_OBJECT_KEYS.has(node.key.name) &&
-					node.value.type === "StringLiteral"
+					EXTRACT_OBJECT_KEYS.has(node.key.name)
 				) {
-					const key = normalize(node.value.value);
-					const ok =
-						node.key.name === "one" || node.key.name === "other"
-							? hasWords(key)
-							: isProse(key);
-					if (ok && !keys.has(key)) keys.set(key, node.loc?.start.line ?? 0);
+					const values =
+						node.key.name === "label" &&
+						node.value.type === "ConditionalExpression"
+							? collectBranches(node.value)
+							: [node.value];
+					for (const value of values) {
+						if (value.type !== "StringLiteral") continue;
+						const key = normalize(value.value);
+						const ok =
+							node.key.name === "one" || node.key.name === "other"
+								? hasWords(key)
+								: isProse(key);
+						if (ok && !keys.has(key)) keys.set(key, value.loc?.start.line ?? 0);
+					}
 				}
 				break;
 			case "VariableDeclarator":
