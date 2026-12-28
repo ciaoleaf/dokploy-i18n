@@ -6,7 +6,7 @@ import {
 	RefreshCw,
 	X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -37,7 +37,15 @@ import { useExtTranslation } from "~/ext/i18n";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 
-const DEFAULT_ARG_KEY = "MAVEN_PROFILE";
+const optionsWithDefault = (
+	first: string | null | undefined,
+	values: string[] = [],
+) =>
+	Array.from(
+		new Set(
+			[first ?? "", ...values].map((value) => value.trim()).filter(Boolean),
+		),
+	);
 
 interface ExtDeployableService {
 	id: string;
@@ -64,6 +72,7 @@ export const ExtCanvasDeployDialog = ({
 	if (!isExtComposeDeployConfirm(confirm)) return null;
 	return (
 		<ExtDeployServiceDialog
+			key={confirm.service.id}
 			service={confirm.service}
 			open
 			onOpenChange={(open) => !open && onClose()}
@@ -250,96 +259,72 @@ export const ExtDeployServiceDialog = ({
 	const isControlled = controlledOpen !== undefined;
 	const open = isControlled ? controlledOpen : internalOpen;
 	const setOpen = (next: boolean) => {
+		if (!next) setDraft(undefined);
 		if (!isControlled) setInternalOpen(next);
 		controlledOnOpenChange?.(next);
 	};
 
-	const [selectedBranch, setSelectedBranch] = useState("");
-	const [argValue, setArgValue] = useState("");
+	const [draft, setDraft] = useState<{
+		branch?: string;
+		arg?: { key: string; value: string };
+	}>();
 
 	const configQuery = api.extDeploy.getConfig.useQuery(
 		{ composeId: service.id },
 		{
 			enabled: open,
-			staleTime: 30_000,
+			staleTime: 0,
 		},
 	);
 
+	const config = configQuery.data;
+	const ready =
+		open && configQuery.isSuccess && configQuery.fetchStatus === "idle";
 	const branchesQuery = api.extDeploy.getBranches.useQuery(
 		{ composeId: service.id },
 		{
-			enabled: open && !!configQuery.data?.supportsBranch,
-			staleTime: 30_000,
+			enabled: ready && !!config?.supportsBranch,
+			staleTime: 0,
 			retry: false,
 		},
 	);
 
 	const deployMutation = api.extDeploy.deploy.useMutation();
-	const config = configQuery.data;
-	const initializedServiceIdRef = useRef<string | null>(null);
+	const selectedBranch = draft?.branch ?? config?.defaultBranch ?? "";
+	const draftArg =
+		draft?.arg && draft.arg.key === config?.argKey
+			? draft.arg.value
+			: undefined;
+	const argValue = draftArg ?? config?.currentArgValue ?? "";
 
-	useEffect(() => {
-		if (!open) {
-			initializedServiceIdRef.current = null;
-			return;
-		}
-		if (!config || initializedServiceIdRef.current === service.id) return;
-		initializedServiceIdRef.current = service.id;
-		setSelectedBranch(config.defaultBranch ?? "");
-		setArgValue(config.currentArgValue ?? "");
-	}, [open, service.id, config]);
-
-	useEffect(() => {
-		if (!open || !configQuery.isError) return;
-		toast.error(
-			configQuery.error instanceof Error
-				? configQuery.error.message
-				: t("Failed to start deployment"),
-		);
-		setOpen(false);
-	}, [open, configQuery.isError]);
-
-	const branchNames = useMemo(() => {
-		const seen = new Set<string>();
-		const list: string[] = [];
-		const add = (name?: string | null) => {
-			const trimmed = name?.trim();
-			if (!trimmed || seen.has(trimmed)) return;
-			seen.add(trimmed);
-			list.push(trimmed);
-		};
-		add(config?.defaultBranch);
-		for (const item of branchesQuery.data ?? []) add(item.name);
-		return list;
-	}, [branchesQuery.data, config?.defaultBranch]);
-
-	const argOptions = useMemo(() => {
-		const seen = new Set<string>();
-		const list: string[] = [];
-		const add = (val?: string | null) => {
-			const trimmed = val?.trim();
-			if (!trimmed || seen.has(trimmed)) return;
-			seen.add(trimmed);
-			list.push(trimmed);
-		};
-		add(config?.currentArgValue);
-		for (const preset of config?.presets ?? []) add(preset);
-		return list;
-	}, [config?.currentArgValue, config?.presets]);
+	const branchNames = useMemo(
+		() =>
+			optionsWithDefault(
+				config?.defaultBranch,
+				branchesQuery.isError
+					? []
+					: branchesQuery.data?.map((item) => item.name),
+			),
+		[branchesQuery.data, branchesQuery.isError, config?.defaultBranch],
+	);
+	const argOptions = useMemo(
+		() => optionsWithDefault(config?.currentArgValue, config?.presets),
+		[config?.currentArgValue, config?.presets],
+	);
 
 	const handleDeploy = async () => {
-		const trimmedBranch = selectedBranch.trim();
-		const trimmedArgValue = argValue.trim();
-		const activeArgKey = config?.argKey || DEFAULT_ARG_KEY;
+		if (!ready || !config) return;
+		const trimmedBranch = draft?.branch?.trim();
 
 		try {
 			await deployMutation.mutateAsync({
 				composeId: service.id,
 				branch:
-					config?.supportsBranch && trimmedBranch ? trimmedBranch : undefined,
-				argOverrides: config?.enabled
-					? { [activeArgKey]: trimmedArgValue }
-					: undefined,
+					config.supportsBranch && trimmedBranch ? trimmedBranch : undefined,
+				argOverrides:
+					config.enabled && draftArg !== undefined
+						? { [config.argKey]: draftArg.trim() }
+						: undefined,
 			});
 
 			toast.success(t("Deployment started"));
@@ -363,10 +348,7 @@ export const ExtDeployServiceDialog = ({
 	};
 
 	const handlePrefetch = () => {
-		void utils.extDeploy.getConfig.prefetch(
-			{ composeId: service.id },
-			{ staleTime: 30_000 },
-		);
+		void utils.extDeploy.getConfig.prefetch({ composeId: service.id });
 	};
 
 	const hasEnhancedControls = Boolean(
@@ -400,7 +382,18 @@ export const ExtDeployServiceDialog = ({
 					</DialogDescription>
 				</DialogHeader>
 
-				{!config ? (
+				{configQuery.isError && !configQuery.isFetching ? (
+					<div role="alert" className="flex items-center justify-between gap-2">
+						{t("Failed to load deployment settings")}
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => configQuery.refetch()}
+						>
+							{t("Retry")}
+						</Button>
+					</div>
+				) : !config ? (
 					<div className="space-y-4 py-1" aria-busy="true">
 						<div className="space-y-2">
 							<Skeleton className="h-4 w-20" />
@@ -438,7 +431,7 @@ export const ExtDeployServiceDialog = ({
 
 									<SearchableCombobox
 										value={selectedBranch}
-										onChange={setSelectedBranch}
+										onChange={(branch) => setDraft({ ...draft, branch })}
 										options={branchNames}
 										defaultValue={config.defaultBranch}
 										placeholder={t("Select branch")}
@@ -466,13 +459,18 @@ export const ExtDeployServiceDialog = ({
 									<div className="flex items-center justify-between gap-2">
 										<Label>{t("Build Parameter")}</Label>
 										<span className="font-mono text-xs text-muted-foreground">
-											{config.argKey || DEFAULT_ARG_KEY}
+											{config.argKey}
 										</span>
 									</div>
 
 									<SearchableCombobox
 										value={argValue}
-										onChange={setArgValue}
+										onChange={(arg) =>
+											setDraft({
+												...draft,
+												arg: { key: config.argKey, value: arg },
+											})
+										}
 										options={argOptions}
 										defaultValue={config.currentArgValue}
 										placeholder={t("None (empty)")}
@@ -503,7 +501,7 @@ export const ExtDeployServiceDialog = ({
 					<Button
 						type="button"
 						isLoading={deployMutation.isPending}
-						disabled={!config}
+						disabled={!ready}
 						onClick={handleDeploy}
 					>
 						{t("Deploy")}

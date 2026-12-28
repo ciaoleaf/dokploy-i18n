@@ -106,13 +106,3 @@ export const formatExtDeployDescription = (
 	if (!summary) return baseDescription;
 	return baseDescription ? `${summary} | ${baseDescription}` : summary;
 };
-
-export const formatExtCommitDescription = (
-	commitHash: string,
-	extOverrides?: ExtDeployOverrides,
-): string => {
-	const summary = formatSummary(extOverrides);
-	return summary
-		? `${summary} | Commit: ${commitHash}`
-		: `Commit: ${commitHash}`;
-};

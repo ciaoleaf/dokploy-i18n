@@ -14,7 +14,6 @@ import { and, eq } from "drizzle-orm";
 import { type ExtDeployProfile, extDeployProfiles } from "../schema";
 import {
 	type ComposeGitFields,
-	formatExtCommitDescription,
 	formatExtDeployDescription,
 	getBranchFieldPatch,
 	resolvePreset,
@@ -174,8 +173,6 @@ export const prepareExtComposeDeploy = async <
 		compose,
 		formatDescription: (baseDescription: string) =>
 			formatExtDeployDescription(baseDescription, effectiveOverrides),
-		formatCommitDescription: (commitHash: string) =>
-			formatExtCommitDescription(commitHash, effectiveOverrides),
 	};
 };
 

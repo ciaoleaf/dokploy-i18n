@@ -6,7 +6,6 @@ import test from "node:test";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
 import {
-	formatExtCommitDescription,
 	formatExtDeployDescription,
 	getBranchFieldPatch,
 	getComposeDefaultBranch,
@@ -16,6 +15,7 @@ import {
 import { apiExtTemplateApply } from "@dokploy/server/ext/template/types";
 import catalog from "../src/ext/i18n/locales/zh-CN.json";
 import { resolvePreferredEnvironmentId } from "../src/ext/project/last-environment";
+import { orderExtSettings } from "../src/ext/project/order-settings";
 import { renderExtTemplate } from "../src/ext/template/render";
 import { appRoot, sourcePath } from "./i18n/source";
 
@@ -35,9 +35,13 @@ test("extension entry points remain connected after upstream merges", () => {
 			"<ExtPatchTemplateDialog",
 		],
 		[`${dashboard}compose/general/show.tsx`, "<ExtComposeDeployPresetSettings"],
-		[`${dashboard}project/canvas.tsx`, "<ExtCanvasDeployDialog"],
-		[`${dashboard}project/canvas.tsx`, "isExtComposeDeployConfirm("],
+		[`${dashboard}project/use-node-actions.tsx`, "<ExtCanvasDeployDialog"],
+		[`${dashboard}project/use-node-actions.tsx`, "isExtComposeDeployConfirm("],
+		[`${dashboard}project/canvas.tsx`, "useNodeActions("],
+		[`${dashboard}project/services-grid.tsx`, "useNodeActions("],
 		[`${dashboard}project/project-page.tsx`, "useExtProjectEnvironmentId("],
+		[`${dashboard}project/service-panel.tsx`, "orderExtSettings("],
+		[`${dashboard}project/service-panel.tsx`, "useExtComposeSettingsPrefetch("],
 		[`${dashboard}project/service-actions.tsx`, "<ExtDeployServiceDialog"],
 		[
 			"src/routes/_app/project/$projectId.tsx",
@@ -123,8 +127,8 @@ test("deployment and commit descriptions mask values", () => {
 		"Branch: main | MODE=**** | manual",
 	);
 	assert.equal(
-		formatExtCommitDescription("abc", input),
-		"Branch: main | MODE=**** | Commit: abc",
+		formatExtDeployDescription("Tag: v1\nCommit: abc", input),
+		"Branch: main | MODE=**** | Tag: v1\nCommit: abc",
 	);
 });
 test("branch overrides match provider fields", () => {
@@ -192,4 +196,17 @@ test("project prefers URL, then remembered environment, then default even when s
 		if (previous) Object.defineProperty(globalThis, "window", previous);
 		else Reflect.deleteProperty(globalThis, "window");
 	}
+});
+
+test("patches follow the source only when both sections are visible", () => {
+	const sections = ["general", "domains", "patches"].map((id) => ({ id }));
+	assert.deepEqual(
+		orderExtSettings(sections).map((section) => section.id),
+		["general", "patches", "domains"],
+	);
+	assert.deepEqual(orderExtSettings(sections.slice(1)), sections.slice(1));
+	assert.deepEqual(
+		orderExtSettings(sections.slice(0, 2)),
+		sections.slice(0, 2),
+	);
 });

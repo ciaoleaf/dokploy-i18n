@@ -23,10 +23,12 @@ export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 	const utils = api.useUtils();
 	const { data: permissions, isLoading: permissionsLoading } =
 		api.user.getPermissions.useQuery();
-	const { data: config, isLoading: configLoading } = api.extDeploy.getConfig.useQuery(
-		{ composeId },
-		{ enabled: !!composeId },
-	);
+	const canEdit = permissions?.service.read && permissions.service.create;
+	const { data: config, isLoading: configLoading } =
+		api.extDeploy.getConfig.useQuery(
+			{ composeId },
+			{ enabled: !!composeId && !!canEdit },
+		);
 	const saveConfig = api.extDeploy.saveConfig.useMutation();
 
 	const [editing, setEditing] = useState(false);
@@ -41,7 +43,7 @@ export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 		setNewPresetInput("");
 	}, [composeId]);
 
-	if (!composeId || (permissions && !permissions.service.create)) {
+	if (!composeId || (permissions && !canEdit)) {
 		return null;
 	}
 
@@ -60,7 +62,7 @@ export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 		);
 	}
 
-	if (!permissions?.service.create || !config) {
+	if (!canEdit || !config) {
 		return null;
 	}
 

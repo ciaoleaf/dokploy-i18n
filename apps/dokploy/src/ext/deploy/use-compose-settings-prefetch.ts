@@ -1,7 +1,14 @@
 import { api } from "~/utils/api";
 
 /** Prefetch visible Compose settings when the user approaches the settings tab. */
-export const useExtComposeSettingsPrefetch = (composeId?: string) => {
+export const useExtComposeSettingsPrefetch = (
+	service: { type: string; id: string },
+	current?: string,
+) => {
+	const composeId =
+		service.type === "compose" && current !== "settings"
+			? service.id
+			: undefined;
 	const utils = api.useUtils();
 	const { data: permissions } = api.user.getPermissions.useQuery();
 

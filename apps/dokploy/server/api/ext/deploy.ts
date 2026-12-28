@@ -15,6 +15,10 @@ import {
 	apiExtDeploySaveConfig,
 	apiExtDeployTrigger,
 } from "@dokploy/server/ext/deploy/types";
+import {
+	assertGitProviderAccess,
+	findGitProviderById,
+} from "@dokploy/server/services/git-provider";
 import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
 import type { DeploymentJob } from "@/server/queues/queue-types";
 import { myQueue } from "@/server/queues/queueSetup";
@@ -73,6 +77,21 @@ export const extDeployRouter = createTRPCRouter({
 			});
 
 			const compose = await findComposeById(input.composeId);
+			const providers = {
+				github: compose.github,
+				gitlab: compose.gitlab,
+				bitbucket: compose.bitbucket,
+				gitea: compose.gitea,
+				"azure-devops": compose.azureDevops,
+			};
+			if (compose.sourceType === "git" || compose.sourceType === "raw")
+				return [];
+			const provider = providers[compose.sourceType];
+			if (!provider) return [];
+			await assertGitProviderAccess(
+				ctx.session,
+				await findGitProviderById(provider.gitProviderId),
+			);
 			return await getComposeBranches(compose);
 		}),
 

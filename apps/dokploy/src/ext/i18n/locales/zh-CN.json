@@ -9,6 +9,8 @@
 	"Select branch": "选择分支",
 	"Search branches...": "搜索分支...",
 	"No branch found.": "未找到匹配的分支",
+	"Failed to load deployment settings": "加载部署配置失败",
+	"Retry": "重试",
 	"Refresh": "刷新",
 	"Loading branches...": "正在加载分支...",
 	"Failed to load remote branches. Type a branch name to use it directly.": "拉取远程分支失败，可直接输入分支名使用。",

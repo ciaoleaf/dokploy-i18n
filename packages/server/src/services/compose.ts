@@ -269,11 +269,10 @@ export const deployCompose = async ({
 	freshVolumes?: boolean;
 	extOverrides?: ExtDeployOverrides;
 }) => {
-	const { compose, formatDescription, formatCommitDescription } =
-		await prepareExtComposeDeploy(
-			await findComposeById(composeId),
-			extOverrides,
-		);
+	const { compose, formatDescription } = await prepareExtComposeDeploy(
+		await findComposeById(composeId),
+		extOverrides,
+	);
 
 	const buildLink = `${await getDokployUrl()}/project/${compose.environment.projectId}?environmentId=${compose.environmentId}&service=${compose.composeId}&tab=deployments`;
 	const deployment = await createDeploymentCompose({
@@ -396,9 +395,11 @@ export const deployCompose = async ({
 			if (commitInfo) {
 				await updateDeployment(deployment.deploymentId, {
 					title: commitInfo.message,
-					description: descriptionLog.startsWith("Tag: ")
-						? formatDescription(`${descriptionLog}\nCommit: ${commitInfo.hash}`)
-						: formatCommitDescription(commitInfo.hash),
+					description: formatDescription(
+						descriptionLog.startsWith("Tag: ")
+							? `${descriptionLog}\nCommit: ${commitInfo.hash}`
+							: `Commit: ${commitInfo.hash}`,
+					),
 				});
 			}
 		}

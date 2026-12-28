@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { SERVICE_TYPE_OPTIONS } from "~/components/shared/service-type-icon";
 import { Button } from "~/components/ui/button";
-import { useExtComposeSettingsPrefetch } from "~/ext";
+import { orderExtSettings, useExtComposeSettingsPrefetch } from "~/ext";
 import { useSoloCard } from "~/hooks/use-solo-card";
 import { cn } from "~/lib/utils";
 import { ServiceActions } from "./service-actions";
@@ -46,18 +46,7 @@ export const ServicePanel = ({
 	const { tab } = route.useSearch();
 	const navigate = route.useNavigate();
 	const visible = sections.filter((s) => !s.hidden);
-	const settings = visible.filter((s) => s.settings);
-
-	// Keep patches next to the source they modify in both the navigation and the settings page.
-	const patchesIndex = settings.findIndex((s) => s.id === "patches");
-	if (patchesIndex !== -1 && settings.some((s) => s.id === "general")) {
-		const [patches] = settings.splice(patchesIndex, 1);
-		if (patches) {
-			const sourceIndex = settings.findIndex((s) => s.id === "general");
-			settings.splice(sourceIndex + 1, 0, patches);
-		}
-	}
-
+	const settings = orderExtSettings(visible.filter((s) => s.settings));
 	const views = visible.filter((s) => !s.settings);
 	const hasSource = settings.some((s) => s.id === "general");
 	const settingsTab: Section = {
@@ -74,11 +63,7 @@ export const ServicePanel = ({
 	const current = settingsTarget
 		? "settings"
 		: (tabs.find((s) => s.id === tab) ?? tabs[0])?.id;
-	const prefetchSettings = useExtComposeSettingsPrefetch(
-		service.type === "compose" && current !== "settings"
-			? service.id
-			: undefined,
-	);
+	const prefetchSettings = useExtComposeSettingsPrefetch(service, current);
 
 	const setTab = (id?: string) =>
 		navigate({
