@@ -6,6 +6,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { Skeleton } from "~/components/ui/skeleton";
 import { useExtTranslation } from "~/ext/i18n";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
@@ -20,8 +21,9 @@ interface Props {
 export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 	const { t } = useExtTranslation();
 	const utils = api.useUtils();
-	const { data: permissions } = api.user.getPermissions.useQuery();
-	const { data: config } = api.extDeploy.getConfig.useQuery(
+	const { data: permissions, isLoading: permissionsLoading } =
+		api.user.getPermissions.useQuery();
+	const { data: config, isLoading: configLoading } = api.extDeploy.getConfig.useQuery(
 		{ composeId },
 		{ enabled: !!composeId },
 	);
@@ -38,6 +40,25 @@ export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 		setDraftEnabled(null);
 		setNewPresetInput("");
 	}, [composeId]);
+
+	if (!composeId || (permissions && !permissions.service.create)) {
+		return null;
+	}
+
+	if (permissionsLoading || configLoading) {
+		return (
+			<div
+				aria-busy="true"
+				className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3"
+			>
+				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+					<Skeleton className="h-5 w-24 max-w-full" />
+					<Skeleton className="h-4 w-full max-w-md" />
+				</div>
+				<Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+			</div>
+		);
+	}
 
 	if (!permissions?.service.create || !config) {
 		return null;
