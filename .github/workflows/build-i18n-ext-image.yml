@@ -88,6 +88,8 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           push: true
+          provenance: false
+          sbom: false
           tags: |
             ${{ needs.meta.outputs.image }}:${{ needs.meta.outputs.tag }}-${{ matrix.arch }}
             ${{ (env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != '') && format('{0}/{1}/dokploy:{2}-{3}', env.ACR_REGISTRY, env.ACR_NAMESPACE, needs.meta.outputs.tag, matrix.arch) || '' }}
