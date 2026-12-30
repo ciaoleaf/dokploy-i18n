@@ -12,6 +12,7 @@ import {
 	resolvePreset,
 	validateOverrides,
 } from "@dokploy/server/ext/deploy/overrides";
+import { apiExtDeployTrigger } from "@dokploy/server/ext/deploy/types";
 import { apiExtTemplateApply } from "@dokploy/server/ext/template/types";
 import catalog from "../src/ext/i18n/locales/zh-CN.json";
 import { resolvePreferredEnvironmentId } from "../src/ext/project/last-environment";
@@ -143,6 +144,19 @@ test("branch overrides match provider fields", () => {
 		assert.equal(getComposeDefaultBranch({ sourceType, ...fields }), "feature");
 	}
 	assert.deepEqual(getBranchFieldPatch("raw", "feature"), {});
+});
+test("branch validation accepts Unicode branch names and rejects shell metacharacters", () => {
+	assert.equal(
+		apiExtDeployTrigger.parse({ composeId: "c1", branch: "feature/中文分支-1.0" })
+			.branch,
+		"feature/中文分支-1.0",
+	);
+	assert.throws(() =>
+		apiExtDeployTrigger.parse({ composeId: "c1", branch: "main; rm -rf /" }),
+	);
+	assert.throws(() =>
+		apiExtDeployTrigger.parse({ composeId: "c1", branch: "feat/$(whoami)" }),
+	);
 });
 test("template rendering preserves unknown placeholders and Compose syntax", () => {
 	assert.equal(
