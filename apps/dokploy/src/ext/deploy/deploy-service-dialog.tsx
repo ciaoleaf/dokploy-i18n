@@ -126,7 +126,7 @@ const SearchableCombobox = ({
 	};
 
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover modal open={open} onOpenChange={setOpen}>
 			<div className="relative flex items-center">
 				<PopoverTrigger asChild>
 					<Button
@@ -167,7 +167,7 @@ const SearchableCombobox = ({
 						value={search}
 						onValueChange={setSearch}
 					/>
-					<CommandList>
+					<CommandList className="max-h-[min(300px,calc(var(--radix-popover-content-available-height)-3.5rem))] [scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-1.5! [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
 						{isLoading ? (
 							<div className="flex items-center justify-center py-4 text-xs text-muted-foreground">
 								<Loader2 className="mr-2 size-3.5 animate-spin" />
@@ -210,7 +210,10 @@ const SearchableCombobox = ({
 													value === option ? "opacity-100" : "opacity-0",
 												)}
 											/>
-											<span className="truncate font-mono text-sm">
+											<span
+												className="truncate font-mono text-sm"
+												title={option}
+											>
 												{option}
 											</span>
 											{option === defaultValue && (
@@ -441,7 +444,9 @@ export const ExtDeployServiceDialog = ({
 										customOptionLabel={(value) =>
 											t('Use "{{value}}"', { value })
 										}
-										isLoading={branchesQuery.isLoading}
+										isLoading={
+											branchesQuery.isLoading || (!ready && !branchesQuery.data)
+										}
 										loadingText={t("Loading branches...")}
 										errorText={
 											branchesQuery.isError
