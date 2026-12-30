@@ -146,11 +146,16 @@ test("branch overrides match provider fields", () => {
 	assert.deepEqual(getBranchFieldPatch("raw", "feature"), {});
 });
 test("branch validation accepts Unicode branch names and rejects shell metacharacters", () => {
-	assert.equal(
-		apiExtDeployTrigger.parse({ composeId: "c1", branch: "feature/中文分支-1.0" })
-			.branch,
+	for (const branch of [
 		"feature/中文分支-1.0",
-	);
+		"feat/cafe\u0301",
+		"feature/हिन्दी",
+	]) {
+		assert.equal(
+			apiExtDeployTrigger.parse({ composeId: "c1", branch }).branch,
+			branch,
+		);
+	}
 	assert.throws(() =>
 		apiExtDeployTrigger.parse({ composeId: "c1", branch: "main; rm -rf /" }),
 	);
