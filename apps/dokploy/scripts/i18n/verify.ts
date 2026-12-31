@@ -106,6 +106,37 @@ const checks = new Map<string, string[]>([
 		["__LanguageSwitcher", "__InlineSwitcherAnchor"],
 	],
 	["components/layouts/onboarding-layout.tsx", ["__LanguageSwitcher"]],
+	[
+		"components/dashboard/projects/dashboard-home.tsx",
+		["(greeting.hello)", "(greeting.message)"],
+	],
+	[
+		"components/dashboard/projects/projects-stats.tsx",
+		['__tg(count === 1 ? "{{0}} project" : "{{0}} projects"', '__tg("In {{0}}"'],
+	],
+	[
+		"components/dashboard/projects/server-summary.ts",
+		['__tg("No remote servers")', '__tg("All reachable")', '__tg("{{0}} " + state'],
+	],
+	[
+		"components/dashboard/infrastructure/server-card.tsx",
+		['__t("Local")', '__t("Remote")', '__t("Reachable")'],
+	],
+	[
+		"components/dashboard/project/service-card-body.tsx",
+		["(kind)", '__t("Server: {{0}}"', "(state.label)"],
+	],
+	[
+		"components/dashboard/project/service-node.tsx",
+		['__t(", uses {{0}}"'],
+	],
+	[
+		"components/proprietary/resource-limits/resource-limits-settings.tsx",
+		[
+			'__t("No limits")',
+			'__t("These servers will be left without a profile: {{0}}."',
+		],
+	],
 ]);
 
 export function verify(files: string[]): number {

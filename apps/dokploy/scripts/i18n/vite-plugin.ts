@@ -1,5 +1,6 @@
 import type { Plugin } from "vite";
 import { analyze } from "./analyze.ts";
+import { components } from "./contexts.ts";
 import { injections } from "./injections.ts";
 import { sourcePath } from "./source.ts";
 
@@ -14,11 +15,12 @@ export const transformWithI18n = (
 	const working = injections.get(relative)?.(code) ?? code;
 	const patched = working !== code;
 
-	// Cheap precheck: nothing to translate without JSX, toast, or setError calls.
+	// Cheap precheck: nothing to translate without JSX, toast, setError, or explicit rules.
 	if (
 		!working.includes("<") &&
 		!working.includes("toast") &&
-		!working.includes("setError")
+		!working.includes("setError") &&
+		!components[relative]
 	) {
 		return patched ? working : null;
 	}

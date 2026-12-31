@@ -304,6 +304,45 @@ export function analyze(source: string, file: string): Analysis {
 			return;
 		}
 		const staticText = tpl.quasis.map((q) => q.value.cooked ?? "").join(" ");
+		// Handles `${n} ${n === 1 ? "project" : "projects"}` count phrases.
+		if (
+			!hasWords(staticText) &&
+			tpl.expressions.length === 2 &&
+			tpl.quasis[0]?.value.cooked === "" &&
+			tpl.quasis[1]?.value.cooked === " " &&
+			tpl.quasis[2]?.value.cooked === "" &&
+			tpl.expressions[1]?.type === "ConditionalExpression" &&
+			tpl.expressions[1].consequent.type === "StringLiteral" &&
+			tpl.expressions[1].alternate.type === "StringLiteral" &&
+			tpl.expressions[0]?.start != null &&
+			tpl.expressions[0]?.end != null &&
+			tpl.expressions[1].test.start != null &&
+			tpl.expressions[1].test.end != null
+		) {
+			const one = normalize(tpl.expressions[1].consequent.value);
+			const other = normalize(tpl.expressions[1].alternate.value);
+			if (hasWords(one) && hasWords(other)) {
+				const line = tpl.loc?.start.line ?? 0;
+				const k1 = `{{0}} ${one}`;
+				const k2 = `{{0}} ${other}`;
+				if (!keys.has(k1)) keys.set(k1, line);
+				if (!keys.has(k2)) keys.set(k2, line);
+				const nSrc = code.slice(tpl.expressions[0].start, tpl.expressions[0].end);
+				const testSrc = code.slice(
+					tpl.expressions[1].test.start,
+					tpl.expressions[1].test.end,
+				);
+				const fn = findHookOwner() ?? null;
+				const tName = fn ? T_ALIAS : T_GLOBAL_ALIAS;
+				candidates.push({
+					start: tpl.start,
+					end: tpl.end,
+					text: `${tName}(${testSrc} ? ${JSON.stringify(k1)} : ${JSON.stringify(k2)}, { "0": ${nSrc} })`,
+					fn,
+				});
+				return;
+			}
+		}
 		if (
 			!hasWords(staticText) &&
 			!(
@@ -339,29 +378,56 @@ export function analyze(source: string, file: string): Analysis {
 					expr.end != null
 				)
 					return code.slice(expr.start, expr.end);
+				const renderCondBranch = (branch: B.Expression): string | null => {
+					if (branch.type === "StringLiteral") {
+						const v = normalize(branch.value);
+						if (!hasWords(v)) return JSON.stringify(branch.value);
+						if (!keys.has(v)) keys.set(v, line);
+						return call(v, tName);
+					}
+					if (branch.type === "TemplateLiteral") {
+						const innerStatic = branch.quasis
+							.map((q) => q.value.cooked ?? "")
+							.join(" ");
+						if (!hasWords(innerStatic)) return null;
+						const innerKey = normalize(
+							branch.quasis
+								.map(
+									(q, i) =>
+										(q.value.cooked ?? "") +
+										(i < branch.expressions.length ? `{{${i}}}` : ""),
+								)
+								.join(""),
+						);
+						if (!keys.has(innerKey)) keys.set(innerKey, line);
+						if (branch.expressions.length === 0) return call(innerKey, tName);
+						const innerArgs = branch.expressions
+							.map((e, i) =>
+								`"${i}": ${e.start != null && e.end != null ? code.slice(e.start, e.end) : '""'}`,
+							)
+							.join(", ");
+						const lead =
+							/^\s+/.exec(branch.quasis[0]?.value.cooked ?? "")?.[0] ?? "";
+						const trail =
+							/\s+$/.exec(branch.quasis.at(-1)?.value.cooked ?? "")?.[0] ?? "";
+						const exprCall = `${tName}(${JSON.stringify(innerKey)}, { ${innerArgs} })`;
+						return lead || trail
+							? `${lead ? `${JSON.stringify(lead)} + ` : ""}${exprCall}${trail ? ` + ${JSON.stringify(trail)}` : ""}`
+							: exprCall;
+					}
+					return null;
+				};
 				if (
 					expr.type === "ConditionalExpression" &&
-					expr.consequent.type === "StringLiteral" &&
-					expr.alternate.type === "StringLiteral" &&
 					expr.test.start != null &&
 					expr.test.end != null
 				) {
-					const a = normalize(expr.consequent.value);
-					const b = normalize(expr.alternate.value);
-					const testSrc = code.slice(expr.test.start, expr.test.end);
-					const aSrc = hasWords(a)
-						? (() => {
-								if (!keys.has(a)) keys.set(a, line);
-								return call(a, tName);
-							})()
-						: JSON.stringify(expr.consequent.value);
-					const bSrc = hasWords(b)
-						? (() => {
-								if (!keys.has(b)) keys.set(b, line);
-								return call(b, tName);
-							})()
-						: JSON.stringify(expr.alternate.value);
-					return `(${testSrc} ? ${aSrc} : ${bSrc})`;
+					const aSrc = renderCondBranch(expr.consequent);
+					const bSrc = renderCondBranch(expr.alternate);
+					if (aSrc !== null && bSrc !== null) {
+						const testSrc = code.slice(expr.test.start, expr.test.end);
+						return `(${testSrc} ? ${aSrc} : ${bSrc})`;
+					}
 				}
 				if (
 					rules.templateFallback &&
@@ -419,6 +485,7 @@ export function analyze(source: string, file: string): Analysis {
 				// TanStack Table renders column IDs in visibility menus.
 				return (
 					DYNAMIC_PROP_NAMES.has(expr.property.name) ||
+					rules.bindings?.includes(expr.property.name) === true ||
 					(expr.object.type === "Identifier" &&
 						expr.object.name === "column" &&
 						expr.property.name === "id")
@@ -585,6 +652,50 @@ export function analyze(source: string, file: string): Analysis {
 			node.value.expression.type !== "JSXEmptyExpression"
 		) {
 			const expr = node.value.expression;
+			const unwrapJoinedArray = (e: B.Node): B.ArrayExpression | null => {
+				if (
+					e.type === "CallExpression" &&
+					e.callee.type === "MemberExpression" &&
+					e.callee.property.type === "Identifier" &&
+					e.callee.property.name === "join"
+				) {
+					const target = e.callee.object;
+					if (target.type === "ArrayExpression") return target;
+					if (
+						target.type === "CallExpression" &&
+						target.callee.type === "MemberExpression" &&
+						target.callee.property.type === "Identifier" &&
+						target.callee.property.name === "filter" &&
+						target.callee.object.type === "ArrayExpression"
+					)
+						return target.callee.object;
+				}
+				return null;
+			};
+			const joined = rules.joinedAttr ? unwrapJoinedArray(expr) : null;
+			if (joined) {
+				for (const el of joined.elements) {
+					if (!el || el.type === "SpreadElement") continue;
+					const count = countMessage(el);
+					if (count && el.start != null && el.end != null) {
+						const fn = findHookOwner() ?? null;
+						candidates.push({
+							start: el.start,
+							end: el.end,
+							text: count(fn ? T_ALIAS : T_GLOBAL_ALIAS),
+							fn,
+						});
+						continue;
+					}
+					const elLiterals = collectBranches(el);
+					if (elLiterals.length > 0) {
+						for (const literal of elLiterals) handleBranch(literal);
+					} else if (isDynamicUiExpr(el)) {
+						wrapDynamicExpr(el);
+					}
+				}
+				return;
+			}
 			const literals = collectBranches(expr);
 			if (literals.length > 0) {
 				const allowLower = ALLOW_LOWERCASE_ATTRS.has(node.name.name);
@@ -645,12 +756,10 @@ export function analyze(source: string, file: string): Analysis {
 			});
 			return;
 		}
-		if (
-			expr.type === "ConditionalExpression" &&
-			rules.conditionalLabels &&
-			isDynamicUiExpr(expr.consequent)
-		)
-			wrapDynamicExpr(expr.consequent);
+		if (expr.type === "ConditionalExpression" && rules.conditionalLabels) {
+			if (isDynamicUiExpr(expr.consequent)) wrapDynamicExpr(expr.consequent);
+			if (isDynamicUiExpr(expr.alternate)) wrapDynamicExpr(expr.alternate);
+		}
 		const literals = collectBranches(expr);
 		if (literals.length > 0) {
 			for (const literal of literals) handleBranch(literal, true);
@@ -872,7 +981,8 @@ export function analyze(source: string, file: string): Analysis {
 				// Metadata & Zod validation messages are translated at render time, so only collect their keys.
 				if (
 					node.key.type === "Identifier" &&
-					EXTRACT_OBJECT_KEYS.has(node.key.name) &&
+					(EXTRACT_OBJECT_KEYS.has(node.key.name) ||
+						rules.bindings?.includes(node.key.name) === true) &&
 					node.value.type === "StringLiteral"
 				) {
 					const key = normalize(node.value.value);
@@ -883,11 +993,71 @@ export function analyze(source: string, file: string): Analysis {
 					if (ok && !keys.has(key)) keys.set(key, node.loc?.start.line ?? 0);
 				}
 				break;
+			case "ReturnStatement":
+				if (
+					rules.returnTemplates &&
+					node.argument?.type === "TemplateLiteral"
+				) {
+					const count = countMessage(node.argument);
+					if (
+						count &&
+						node.argument.start != null &&
+						node.argument.end != null
+					) {
+						const fn = findHookOwner() ?? null;
+						candidates.push({
+							start: node.argument.start,
+							end: node.argument.end,
+							text: count(fn ? T_ALIAS : T_GLOBAL_ALIAS),
+							fn,
+						});
+					} else {
+						handleTemplateLiteral(node.argument);
+					}
+				}
+				break;
+			case "ArrowFunctionExpression":
+				if (rules.returnTemplates && node.body.type === "TemplateLiteral") {
+					const count = countMessage(node.body);
+					if (count && node.body.start != null && node.body.end != null) {
+						const fn = findHookOwner() ?? null;
+						candidates.push({
+							start: node.body.start,
+							end: node.body.end,
+							text: count(fn ? T_ALIAS : T_GLOBAL_ALIAS),
+							fn,
+						});
+					} else {
+						handleTemplateLiteral(node.body);
+					}
+				}
+				if (
+					rules.serverSummary &&
+					node.body.type === "TemplateLiteral" &&
+					node.body.start != null &&
+					node.body.end != null &&
+					code.slice(node.body.start, node.body.end) ===
+						"`${count(state)} ${state}`"
+				) {
+					const line = node.body.loc?.start.line ?? 0;
+					for (const state of ["unreachable", "inactive", "checking"]) {
+						keys.set(`{{0}} ${state}`, line);
+					}
+					candidates.push({
+						start: node.body.start,
+						end: node.body.end,
+						text: `${T_GLOBAL_ALIAS}("{{0}} " + state, { "0": count(state) })`,
+						fn: null,
+					});
+				}
+				break;
 			case "VariableDeclarator":
 				if (
 					node.id.type === "Identifier" &&
 					node.init &&
-					node.id.name === rules.variable
+					(Array.isArray(rules.variable)
+						? rules.variable.includes(node.id.name)
+						: node.id.name === rules.variable)
 				) {
 					for (const branch of collectBranches(node.init)) handleBranch(branch);
 				}

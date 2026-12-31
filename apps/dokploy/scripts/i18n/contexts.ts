@@ -6,7 +6,7 @@ export interface ComponentRules {
 	scope?: string;
 	bindings?: string[];
 	literalBinding?: string;
-	variable?: string;
+	variable?: string | string[];
 	attribute?: string;
 	templateFallback?: string;
 	variableFallback?: string;
@@ -22,6 +22,9 @@ export interface ComponentRules {
 	firewallFeedback?: boolean;
 	eventLabels?: boolean;
 	featureLists?: boolean;
+	returnTemplates?: boolean;
+	serverSummary?: boolean;
+	joinedAttr?: boolean;
 }
 
 // Keys are relative to the application src directory. Avoid basename-only
@@ -56,9 +59,27 @@ export const components: Record<string, ComponentRules> = {
 	"components/dashboard/docker/volumes/show-volumes.tsx": {
 		messages: ["page"],
 	},
-	"components/dashboard/infrastructure/server-card.tsx": { variable: "label" },
+	"components/dashboard/infrastructure/server-card.tsx": {
+		variable: ["label", "role"],
+	},
 	"components/dashboard/monitoring/server/show-server-containers.tsx": {
 		scope: "container",
+	},
+	"components/dashboard/project/service-card-body.tsx": {
+		bindings: ["kind"],
+		conditionalLabels: true,
+		joinedAttr: true,
+	},
+	"components/dashboard/project/service-node.tsx": { attribute: "note" },
+	"components/dashboard/projects/dashboard-home.tsx": {
+		bindings: ["hello", "message"],
+	},
+	"components/dashboard/projects/projects-stats.tsx": {
+		returnTemplates: true,
+	},
+	"components/dashboard/projects/server-summary.ts": {
+		variable: "hint",
+		serverSummary: true,
 	},
 	"components/dashboard/requests/status-request-filter.tsx": {
 		messages: ["selected"],
@@ -178,6 +199,10 @@ export const components: Record<string, ComponentRules> = {
 	"components/proprietary/audit-logs/status-badge.tsx": { scope: "audit" },
 	"components/proprietary/enterprise-feature-gate.tsx": {
 		bindings: ["ctaLabel"],
+	},
+	"components/proprietary/resource-limits/resource-limits-settings.tsx": {
+		attribute: "meta",
+		joinedAttr: true,
 	},
 	"components/proprietary/roles/manage-custom-roles.tsx": {
 		scope: "role",
