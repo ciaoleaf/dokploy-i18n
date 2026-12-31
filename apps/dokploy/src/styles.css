@@ -3,7 +3,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "./ext/sidebar.css";
 
 @plugin "tailwindcss-animate";
 @plugin "@tailwindcss/typography";
