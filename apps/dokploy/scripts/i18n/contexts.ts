@@ -56,7 +56,7 @@ export const components: Record<string, ComponentRules> = {
 	"components/dashboard/docker/volumes/show-volumes.tsx": {
 		messages: ["page"],
 	},
-	"components/dashboard/infrastructure/server-list.tsx": { variable: "label" },
+	"components/dashboard/infrastructure/server-card.tsx": { variable: "label" },
 	"components/dashboard/monitoring/server/show-server-containers.tsx": {
 		scope: "container",
 	},

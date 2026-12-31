@@ -138,8 +138,10 @@ const SKIP_TEXT_PARENTS = new Set([
 	"var",
 	"style",
 	"script",
+	"ScriptOnce",
 	"textarea",
 ]);
+const SKIP_EXPR_PARENTS = new Set(["style", "script", "ScriptOnce"]);
 const SKIP_KEYS = new Set([
 	"loc",
 	"start",
@@ -626,6 +628,10 @@ export function analyze(source: string, file: string): Analysis {
 			return;
 		}
 		if (parent?.type !== "JSXElement" && parent?.type !== "JSXFragment") return;
+		if (parent.type === "JSXElement") {
+			const parentName = jsxName(parent.openingElement.name);
+			if (parentName && SKIP_EXPR_PARENTS.has(parentName)) return;
+		}
 		if (node.expression.type === "JSXEmptyExpression") return;
 		const expr = node.expression;
 		const count = countMessage(expr);
