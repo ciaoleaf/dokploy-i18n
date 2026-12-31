@@ -25,6 +25,7 @@ jobs:
   meta:
     if: github.repository_owner != 'Dokploy'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       image: ${{ steps.vars.outputs.image }}
       tag: ${{ steps.vars.outputs.tag }}
@@ -42,6 +43,7 @@ jobs:
 
   build:
     needs: meta
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -53,11 +55,6 @@ jobs:
             platform: linux/arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    env:
-      ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
-      ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
-      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
-      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -74,14 +71,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Login to Aliyun ACR
-        if: env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != ''
-        uses: docker/login-action@v4
-        with:
-          registry: ${{ env.ACR_REGISTRY }}
-          username: ${{ env.ACR_USERNAME }}
-          password: ${{ env.ACR_PASSWORD }}
-
       - name: Build and push (${{ matrix.arch }})
         uses: docker/build-push-action@v7
         with:
@@ -90,9 +79,7 @@ jobs:
           push: true
           provenance: false
           sbom: false
-          tags: |
-            ${{ needs.meta.outputs.image }}:${{ needs.meta.outputs.tag }}-${{ matrix.arch }}
-            ${{ (env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != '') && format('{0}/{1}/dokploy:{2}-{3}', env.ACR_REGISTRY, env.ACR_NAMESPACE, needs.meta.outputs.tag, matrix.arch) || '' }}
+          tags: ${{ needs.meta.outputs.image }}:${{ needs.meta.outputs.tag }}-${{ matrix.arch }}
           cache-from: |
             type=gha,scope=dokploy-i18n-ext-${{ matrix.arch }}
             type=gha,scope=dokploy-i18n-${{ matrix.arch }}
@@ -101,11 +88,7 @@ jobs:
   manifest:
     needs: [meta, build]
     runs-on: ubuntu-24.04
-    env:
-      ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
-      ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
-      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
-      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+    timeout-minutes: 10
     steps:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -117,15 +100,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Login to Aliyun ACR
-        if: env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != ''
-        uses: docker/login-action@v4
-        with:
-          registry: ${{ env.ACR_REGISTRY }}
-          username: ${{ env.ACR_USERNAME }}
-          password: ${{ env.ACR_PASSWORD }}
-
-      - name: Create and push multi-arch manifest (GHCR)
+      - name: Create and push multi-arch manifest
         run: |
           IMAGE="${{ needs.meta.outputs.image }}"
           TAG="${{ needs.meta.outputs.tag }}"
@@ -137,15 +112,57 @@ jobs:
             "${IMAGE}:${TAG}-amd64" \
             "${IMAGE}:${TAG}-arm64"
 
-      - name: Create and push multi-arch manifest (Aliyun ACR)
+  # GitHub-hosted runners reach Aliyun ACR over an unreliable cross-border link,
+  # so this runs after GHCR is published and can fail without affecting it.
+  sync-acr:
+    needs: [meta, manifest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      ACR_REGISTRY: ${{ secrets.ACR_REGISTRY }}
+      ACR_NAMESPACE: ${{ secrets.ACR_NAMESPACE }}
+      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+    steps:
+      - name: Set up Docker Buildx
+        if: env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != ''
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        if: env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != ''
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Aliyun ACR
         if: env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != ''
         run: |
-          ACR_IMAGE="${ACR_REGISTRY}/${ACR_NAMESPACE}/dokploy"
+          for i in 1 2 3 4 5; do
+            echo "$ACR_PASSWORD" | docker login "$ACR_REGISTRY" -u "$ACR_USERNAME" --password-stdin && exit 0
+            echo "ACR login attempt $i failed"
+            sleep 15
+          done
+          exit 1
+
+      - name: Copy multi-arch image to Aliyun ACR
+        if: env.ACR_REGISTRY != '' && env.ACR_NAMESPACE != '' && env.ACR_USERNAME != '' && env.ACR_PASSWORD != ''
+        run: |
+          IMAGE="${{ needs.meta.outputs.image }}"
           TAG="${{ needs.meta.outputs.tag }}"
           SHORT_SHA="${{ needs.meta.outputs.short_sha }}"
+          ACR_IMAGE="${ACR_REGISTRY}/${ACR_NAMESPACE}/dokploy"
 
-          docker buildx imagetools create \
-            -t "${ACR_IMAGE}:${TAG}" \
-            -t "${ACR_IMAGE}:${TAG}-${SHORT_SHA}" \
-            "${ACR_IMAGE}:${TAG}-amd64" \
-            "${ACR_IMAGE}:${TAG}-arm64"
+          for i in 1 2 3; do
+            if timeout 480 docker buildx imagetools create \
+              -t "${ACR_IMAGE}:${TAG}" \
+              -t "${ACR_IMAGE}:${TAG}-${SHORT_SHA}" \
+              "${IMAGE}:${TAG}"; then
+              exit 0
+            fi
+            echo "ACR copy attempt $i failed"
+            sleep 20
+          done
+          exit 1
