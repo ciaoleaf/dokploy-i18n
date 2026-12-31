@@ -50,7 +50,20 @@ pnpm exec tsx scripts/i18n/extract.ts --write
 
 Then translate only the entries whose value is `""` in `apps/dokploy/src/i18n/locales/<locale>.json` (use `--locale <code|all>` to target a specific locale).
 
-After translating, run `pnpm exec tsx scripts/i18n/extract.ts --locale zh-CN` and `pnpm run build:ui`. If verification reports a moved file or a changed sentence, review that component and update the matching plugin rule and check. To inspect generated code, use `pnpm exec tsx scripts/i18n/extract.ts --dry src/routes/__root.tsx`.
+After translating, run `pnpm exec tsx scripts/i18n/extract.ts --locale zh-CN` and `pnpm run build:ui`. If verification reports a moved file or a changed sentence, review the upstream component and update the corresponding rule and check.
+
+### Check upstream changes for missed translations
+
+A report of zero untranslated strings means every key the scanner found has a translation. Review new dynamic text in the upstream diff, especially joined arrays, destructured fields and toast messages. Use `--dry` to inspect the transformed code. Check that visible copy calls the translator and that user data such as service names passes through unchanged.
+
+```bash
+pnpm exec tsx scripts/i18n/extract.ts --dry src/components/dashboard/projects/project-card.tsx
+pnpm exec tsx scripts/i18n/extract.ts --dry src/components/dashboard/project/bulk-actions.tsx
+```
+
+Project cards reuse the existing singular and plural keys for service and environment counts. Bulk actions extract the `done` values from `ACTIONS` and translate the status and service count in success notifications. For similar patterns, scope the rule to the component path in `contexts.ts` and add a regression test. The scanner skips style values inside `classNames`.
+
+In the local preview, open the account menu at the bottom of the sidebar and check that the language switcher appears below the theme control. Onboarding uses a switcher in the footer. If menu injection fails, a fallback switcher appears in the corner.
 
 ## Adding Another Locale
 

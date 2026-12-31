@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
+import { analyze } from "./analyze.ts";
 import { joinMessages } from "./messages.ts";
 import { sourceRoot } from "./source.ts";
 import { transformWithI18n } from "./vite-plugin.ts";
@@ -54,4 +55,45 @@ test("preview branch and tag names pass through unchanged", () => {
 	);
 	const code = "export const Example = ({ label }) => <span>{label}</span>";
 	assert.equal(transformWithI18n(code, file), null);
+});
+
+test("extract both service tab labels and translate them at render time", () => {
+	const file = path.join(
+		sourceRoot,
+		"components/dashboard/project/service-panel.tsx",
+	);
+	const code = `export const ServicePanel = ({ hasSource }) => {
+		const tab = { label: hasSource ? "General" : "Settings" };
+		return <button>{tab.label}</button>;
+	};`;
+	const result = analyze(code, file);
+	assert.deepEqual([...result.keys.keys()], ["General", "Settings"]);
+	assert.match(result.apply() ?? "", /__t\(__v\).*\(tab\.label\)/);
+});
+
+test("extract visible titles but skip CSS in classNames", () => {
+	const source = `const options = {
+		title: "Server settings",
+		classNames: { title: "text-[14px]! font-medium! leading-snug!" },
+	};`;
+	const { keys } = analyze(source, path.join(sourceRoot, "example.tsx"));
+	assert.deepEqual([...keys.keys()], ["Server settings"]);
+});
+
+test("translate project counts and bulk action results in their own components", () => {
+	const card = analyze(
+		'const summary = [n === 0 ? "No services" : `${n} ${n === 1 ? "service" : "services"}`, e > 1 && `${e} environments`].filter(Boolean).join(" · ");',
+		path.join(sourceRoot, "components/dashboard/projects/project-card.tsx"),
+	);
+	assert.deepEqual(
+		[...card.keys.keys()],
+		["No services", "{{0}} service{{1}}", "{{0}} environment{{1}}"],
+	);
+	const bulk = analyze(
+		'const actions = { start: { done: "started" } }; const countServices = (n: number) => `${n} ${n === 1 ? "service" : "services"}`; toast.success(`${countServices(n)} ${done}`);',
+		path.join(sourceRoot, "components/dashboard/project/bulk-actions.tsx"),
+	);
+	assert.ok(bulk.keys.has("started"));
+	assert.ok(bulk.keys.has("{{0}} service{{1}}"));
+	assert.match(bulk.apply() ?? "", /__tg\(__v\)/);
 });
