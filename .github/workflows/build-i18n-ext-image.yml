@@ -155,8 +155,8 @@ jobs:
           SHORT_SHA="${{ needs.meta.outputs.short_sha }}"
           ACR_IMAGE="${ACR_REGISTRY}/${ACR_NAMESPACE}/dokploy"
 
-          for i in 1 2 3; do
-            if timeout 480 docker buildx imagetools create \
+          for i in 1 2 3 4 5; do
+            if timeout 180 docker buildx imagetools create \
               -t "${ACR_IMAGE}:${TAG}" \
               -t "${ACR_IMAGE}:${TAG}-${SHORT_SHA}" \
               "${IMAGE}:${TAG}"; then
