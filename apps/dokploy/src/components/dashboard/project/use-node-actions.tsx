@@ -14,7 +14,7 @@ import { ExtCanvasDeployDialog, isExtComposeDeployConfirm } from "~/ext";
 import { api } from "~/utils/api";
 import { useServiceActions } from "~/utils/hooks/use-service-actions";
 import { DeleteServiceDialog } from "./delete-service";
-import type { CanvasService } from "./services";
+import { type CanvasService, describeResult } from "./services";
 
 export type NodeAction = "deploy" | "start" | "stop" | "delete";
 
@@ -34,7 +34,11 @@ export const useNodeActions = (environmentId: string) => {
 		action: "deploy" | "start" | "stop",
 	) => {
 		await runServiceAction(action, service)
-			?.then(() => toast.success(`${service.name}: ${action} requested`))
+			?.then(() =>
+				toast.success(
+					`${service.name}: ${describeResult(action, service.type)}`,
+				),
+			)
 			.catch((error: Error) => toast.error(error.message));
 		await Promise.all([
 			utils.environment.one.invalidate({ environmentId }),
