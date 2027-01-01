@@ -94,7 +94,11 @@ export const renderExtTemplate = (
 		/^[ \t]*\{\{#([A-Za-z_][A-Za-z0-9_]*)\}\}[ \t]*\r?\n((?:(?!\{\{\/\1\}\})[\s\S])*?)\r?\n[ \t]*\{\{\/\1\}\}[ \t]*(\r?\n|$)/gm,
 		(full, key: string, inner: string, eol: string) => {
 			if (!Object.hasOwn(values, key)) return full;
-			return hasValue(key) ? `${inner}${eol}` : "";
+			if (hasValue(key)) return `${inner}${eol}`;
+			// Send omitted blocks through the same indentation checks as single lines.
+			if (!yamlMode) return "";
+			const indent = inner.match(/^[ \t]*(?=\S)/m)?.[0] ?? "";
+			return `${indent}{{#${key}}}{{/${key}}}${eol}`;
 		},
 	);
 	text = text.replace(
@@ -108,27 +112,20 @@ export const renderExtTemplate = (
 	// 2. Process line-by-line so omitted conditional/placeholder lines share empty parent cleanup.
 	const lines = text.split(/\r?\n/);
 	const output: string[] = [];
-	const omittedIndents: number[] = [];
-
-	const dropEmptyParentSection = (nextLine?: string) => {
-		if (!yamlMode || omittedIndents.length === 0 || output.length === 0) {
-			omittedIndents.length = 0;
-			return;
+	const omittedParents = new Set<number>();
+	const omitLine = (line: string) => {
+		if (!yamlMode) return;
+		const indent = indentOf(line);
+		for (let i = output.length - 1; i >= 0; i--) {
+			const prev = output[i]!;
+			if (!prev.trim() || prev.trimStart().startsWith("#")) continue;
+			if (
+				indentOf(prev) < indent &&
+				/^[ \t]*[A-Za-z0-9_.-]+:[ \t]*$/.test(prev)
+			)
+				omittedParents.add(i);
+			break;
 		}
-		const prev = output[output.length - 1] ?? "";
-		const prevIndent = indentOf(prev);
-		const closesParent =
-			nextLine === undefined ||
-			nextLine.trim() === "" ||
-			indentOf(nextLine) <= prevIndent;
-		if (
-			/^[ \t]*[A-Za-z0-9_.-]+:[ \t]*$/.test(prev) &&
-			closesParent &&
-			omittedIndents.some((ind) => ind > prevIndent)
-		) {
-			output.pop();
-		}
-		omittedIndents.length = 0;
 	};
 
 	for (const rawLine of lines) {
@@ -141,7 +138,7 @@ export const renderExtTemplate = (
 			const [, indent, key, inner] = condMatch;
 			if (key && Object.hasOwn(values, key)) {
 				if (!hasValue(key)) {
-					if (yamlMode) omittedIndents.push(indentOf(rawLine));
+					omitLine(rawLine);
 					continue;
 				}
 				line = `${indent}${inner}`;
@@ -169,7 +166,7 @@ export const renderExtTemplate = (
 						.map((entry) => entry.trim().replace(/^-\s+/, "").trim())
 						.filter(Boolean);
 					if (items.length === 0) {
-						omittedIndents.push(indentOf(line));
+						omitLine(line);
 					} else {
 						for (const item of items) {
 							output.push(`${prefix}${item}`);
@@ -187,9 +184,12 @@ export const renderExtTemplate = (
 				if (key && Object.hasOwn(values, key)) {
 					const trimmed = (values[key] ?? "").trim();
 					if (!trimmed) {
-						omittedIndents.push(indentOf(line));
+						omitLine(line);
 					} else {
-						output.push(`${prefix}${trimmed}`);
+						output.push(
+							prefix +
+								(/[\r\n]/.test(trimmed) ? JSON.stringify(trimmed) : trimmed),
+						);
 					}
 					continue;
 				}
@@ -207,7 +207,7 @@ export const renderExtTemplate = (
 					.map((entry) => entry.trim())
 					.filter(Boolean);
 				if (items.length === 0) {
-					if (yamlMode) omittedIndents.push(indentOf(line));
+					omitLine(line);
 				} else {
 					for (const item of items) {
 						output.push(`${indent}${item}`);
@@ -216,8 +216,6 @@ export const renderExtTemplate = (
 				continue;
 			}
 		}
-
-		dropEmptyParentSection(line);
 
 		output.push(
 			line.replace(
@@ -228,7 +226,17 @@ export const renderExtTemplate = (
 		);
 	}
 
-	dropEmptyParentSection();
-
+	// Blank lines and comments do not end a YAML mapping.
+	let nextIndent = -1;
+	for (let i = output.length - 1; i >= 0 && omittedParents.size; i--) {
+		const line = output[i]!;
+		if (!line.trim() || line.trimStart().startsWith("#")) continue;
+		const indent = indentOf(line);
+		if (omittedParents.has(i) && nextIndent <= indent) continue;
+		nextIndent = indent;
+		omittedParents.delete(i);
+	}
+	if (omittedParents.size)
+		return output.filter((_, index) => !omittedParents.has(index)).join("\n");
 	return output.join("\n");
 };

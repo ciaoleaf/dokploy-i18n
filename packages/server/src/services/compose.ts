@@ -269,19 +269,22 @@ export const deployCompose = async ({
 	freshVolumes?: boolean;
 	extOverrides?: ExtDeployOverrides;
 }) => {
-	const { compose, formatDescription } = await prepareExtComposeDeploy(
-		await findComposeById(composeId),
-		extOverrides,
-	);
+	let compose = await findComposeById(composeId);
 
 	const buildLink = `${await getDokployUrl()}/project/${compose.environment.projectId}?environmentId=${compose.environmentId}&service=${compose.composeId}&tab=deployments`;
 	const deployment = await createDeploymentCompose({
 		composeId: composeId,
 		title: titleLog,
-		description: formatDescription(descriptionLog),
+		description: descriptionLog,
 	});
-
+	let formatDescription: ((description: string) => string) | undefined;
 	try {
+		({ compose, formatDescription } = await prepareExtComposeDeploy(
+			compose,
+			deployment.deploymentId,
+			descriptionLog,
+			extOverrides,
+		));
 		const entity = {
 			...compose,
 			type: "compose" as const,
@@ -387,7 +390,7 @@ export const deployCompose = async ({
 		});
 		throw error;
 	} finally {
-		if (compose.sourceType !== "raw") {
+		if (formatDescription && compose.sourceType !== "raw") {
 			const commitInfo = await getGitCommitInfo({
 				...compose,
 				type: "compose",
@@ -417,17 +420,20 @@ export const rebuildCompose = async ({
 	descriptionLog: string;
 	freshVolumes?: boolean;
 }) => {
-	const { compose, formatDescription } = await prepareExtComposeDeploy(
-		await findComposeById(composeId),
-	);
+	let compose = await findComposeById(composeId);
 
 	const deployment = await createDeploymentCompose({
 		composeId: composeId,
 		title: titleLog,
-		description: formatDescription(descriptionLog),
+		description: descriptionLog,
 	});
 
 	try {
+		({ compose } = await prepareExtComposeDeploy(
+			compose,
+			deployment.deploymentId,
+			descriptionLog,
+		));
 		let command = "set -e;";
 		if (compose.sourceType === "raw") {
 			command += getCreateComposeFileCommand(compose);

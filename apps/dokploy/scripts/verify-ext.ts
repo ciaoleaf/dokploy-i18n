@@ -1,10 +1,15 @@
 // From apps/dokploy: pnpm exec tsx --test scripts/verify-ext.ts && pnpm run typecheck
+
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
+import {
+	extractArgValue,
+	mergeKeyValueLines,
+} from "@dokploy/server/ext/deploy/environment";
 import {
 	formatExtDeployDescription,
 	getBranchFieldPatch,
@@ -14,6 +19,7 @@ import {
 } from "@dokploy/server/ext/deploy/overrides";
 import { apiExtDeployTrigger } from "@dokploy/server/ext/deploy/types";
 import { apiExtTemplateApply } from "@dokploy/server/ext/template/types";
+import { parse as parseYaml } from "yaml";
 import catalog from "../src/ext/i18n/locales/zh-CN.json";
 import { resolvePreferredEnvironmentId } from "../src/ext/project/last-environment";
 import { orderExtSettings } from "../src/ext/project/order-settings";
@@ -227,4 +233,42 @@ test("patches follow the source only when both sections are visible", () => {
 		orderExtSettings(sections.slice(0, 2)),
 		sections.slice(0, 2),
 	);
+});
+
+test("overrides respect dotenv syntax and preserve unrelated lines", () => {
+	const env =
+		"export KEY=prod # note\r\nOTHER='first\r\nKEY=inside\r\nlast'\r\nKEY=second";
+	assert.equal(extractArgValue("export KEY=prod # note", "KEY"), "prod");
+	assert.equal(extractArgValue(env, "KEY"), "second");
+	const cleared = mergeKeyValueLines(env, { KEY: "" });
+	assert.equal(extractArgValue(cleared, "KEY"), null);
+	assert.equal(extractArgValue(cleared, "OTHER"), "first\nKEY=inside\nlast");
+	assert.ok(cleared?.includes("# note\r\n"));
+	for (const value of ["build#1", "prod", "build #2", "it's #3", '"quoted"']) {
+		const updated = mergeKeyValueLines(env, { KEY: value });
+		assert.equal(extractArgValue(updated, "KEY"), value);
+		assert.equal(extractArgValue(updated, "OTHER"), "first\nKEY=inside\nlast");
+	}
+});
+
+test("YAML removes only empty sections and preserves multiline values", () => {
+	const render = (text: string) =>
+		renderExtTemplate(
+			text,
+			{ PORT: "", TEXT: "aaa\nbbb" },
+			{ filePath: "compose.yml" },
+		);
+	assert.equal(
+		render("ports:\n  {{#PORT}}\n  - {{PORT}}\n  {{/PORT}}\nimage: demo"),
+		"image: demo",
+	);
+	assert.deepEqual(
+		parseYaml(
+			render("ports:\n  - {{PORT}}\n\n  # static\n  - 8080:80\nimage: demo"),
+		),
+		{ ports: ["8080:80"], image: "demo" },
+	);
+	assert.deepEqual(parseYaml(render("environment:\n  OPTIONS: {{TEXT}}")), {
+		environment: { OPTIONS: "aaa\nbbb" },
+	});
 });

@@ -1,10 +1,10 @@
 import { findComposeById, IS_CLOUD } from "@dokploy/server";
+import { extractArgValue } from "@dokploy/server/ext/deploy/environment";
 import {
 	getComposeDefaultBranch,
 	validateOverrides,
 } from "@dokploy/server/ext/deploy/overrides";
 import {
-	extractArgValue,
 	getComposeBranches,
 	getExtDeployProfile,
 	getOverrideConfig,

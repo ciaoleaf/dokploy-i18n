@@ -1,6 +1,6 @@
 import { db } from "@dokploy/server/db";
 import { patch } from "@dokploy/server/db/schema";
-import { parseEnvironmentKeyValuePair } from "@dokploy/server/utils/docker/utils";
+import { updateDeployment } from "@dokploy/server/services/deployment";
 import { getAzureDevopsBranches } from "@dokploy/server/utils/providers/azure-devops";
 import { getBitbucketBranches } from "@dokploy/server/utils/providers/bitbucket";
 import { getGiteaBranches } from "@dokploy/server/utils/providers/gitea";
@@ -12,6 +12,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { type ExtDeployProfile, extDeployProfiles } from "../schema";
+import { extractArgValue, mergeKeyValueLines } from "./environment";
 import {
 	type ComposeGitFields,
 	formatExtDeployDescription,
@@ -26,70 +27,6 @@ export type { ExtDeployOverrides } from "./types";
 
 const escapeRegExp = (value: string) =>
 	value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Merges deploy-time arg overrides into a Compose env block.
- * Non-empty values upsert the key; explicit empty values remove any existing key.
- */
-const mergeKeyValueLines = (
-	existing: string | null | undefined,
-	overrides?: Record<string, string>,
-): string | null => {
-	if (!overrides) return existing ?? null;
-	const entries = Object.entries(overrides).filter(
-		([k]) => k.trim().length > 0,
-	);
-	if (entries.length === 0) return existing ?? null;
-
-	const overrideMap = new Map(entries.map(([k, v]) => [k.trim(), v.trim()]));
-	const applied = new Set<string>();
-	const result: string[] = [];
-
-	for (const line of existing ? existing.split(/\r?\n/) : []) {
-		const trimmed = line.trim();
-		if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) {
-			result.push(line);
-			continue;
-		}
-		const key = parseEnvironmentKeyValuePair(trimmed)[0].trim();
-		if (overrideMap.has(key)) {
-			const nextVal = overrideMap.get(key) ?? "";
-			if (!applied.has(key)) {
-				if (nextVal.length > 0) {
-					result.push(`${key}=${nextVal}`);
-				}
-				applied.add(key);
-			}
-			continue;
-		}
-		result.push(line);
-	}
-
-	for (const [key, value] of overrideMap) {
-		if (!applied.has(key) && value.length > 0) {
-			result.push(`${key}=${value}`);
-		}
-	}
-
-	return result.length > 0 ? result.join("\n") : null;
-};
-
-export const extractArgValue = (
-	raw: string | null | undefined,
-	argKey: string,
-): string | null => {
-	if (!raw) return null;
-	let matched: string | null = null;
-	for (const line of raw.split(/\r?\n/)) {
-		const trimmed = line.trim();
-		if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue;
-		const [key, value] = parseEnvironmentKeyValuePair(trimmed);
-		if (key.trim() === argKey) {
-			matched = value.replace(/^"(.*)"$|^'(.*)'$/, "$1$2");
-		}
-	}
-	return matched;
-};
 
 const applyExtComposeOverride = <
 	T extends ComposeGitFields & { env?: string | null },
@@ -149,6 +86,8 @@ export const prepareExtComposeDeploy = async <
 	},
 >(
 	composeEntity: T,
+	deploymentId: string,
+	descriptionLog: string,
 	extOverrides?: ExtDeployOverrides,
 ) => {
 	const profile = await getExtDeployProfile(composeEntity.composeId);
@@ -169,11 +108,12 @@ export const prepareExtComposeDeploy = async <
 				)
 			: checked;
 	const compose = applyExtComposeOverride(composeEntity, effectiveOverrides);
-	return {
-		compose,
-		formatDescription: (baseDescription: string) =>
-			formatExtDeployDescription(baseDescription, effectiveOverrides),
-	};
+	const formatDescription = (base: string) =>
+		formatExtDeployDescription(base, effectiveOverrides);
+	const description = formatDescription(descriptionLog);
+	if (description !== descriptionLog)
+		await updateDeployment(deploymentId, { description });
+	return { compose, formatDescription };
 };
 
 export const getExtDeployProfile = async (
