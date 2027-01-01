@@ -41,8 +41,27 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
-  build:
+  verify:
     needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsx --test scripts/verify-ext.ts scripts/i18n/plugin.test.ts
+        working-directory: apps/dokploy
+      - run: pnpm run test run __test__/ext
+        working-directory: apps/dokploy
+
+  build:
+    needs: [meta, verify]
     timeout-minutes: 30
     strategy:
       fail-fast: false
