@@ -283,10 +283,12 @@ export const ExtDeployServiceDialog = ({
 	const config = configQuery.data;
 	const ready =
 		open && configQuery.isSuccess && configQuery.fetchStatus === "idle";
+	const canListBranches =
+		!!config?.supportsBranch && config.sourceType !== "git";
 	const branchesQuery = api.extDeploy.getBranches.useQuery(
 		{ composeId: service.id },
 		{
-			enabled: ready && !!config?.supportsBranch,
+			enabled: ready && canListBranches,
 			staleTime: 0,
 			retry: false,
 		},
@@ -414,22 +416,24 @@ export const ExtDeployServiceDialog = ({
 								<div className="space-y-2">
 									<div className="flex items-center justify-between gap-2">
 										<Label>{t("Git Branch")}</Label>
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											className="text-muted-foreground"
-											disabled={branchesQuery.isFetching}
-											onClick={() => branchesQuery.refetch()}
-										>
-											<RefreshCw
-												className={cn(
-													"size-3",
-													branchesQuery.isFetching && "animate-spin",
-												)}
-											/>
-											{t("Refresh")}
-										</Button>
+										{canListBranches && (
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												className="text-muted-foreground"
+												disabled={branchesQuery.isFetching}
+												onClick={() => branchesQuery.refetch()}
+											>
+												<RefreshCw
+													className={cn(
+														"size-3",
+														branchesQuery.isFetching && "animate-spin",
+													)}
+												/>
+												{t("Refresh")}
+											</Button>
+										)}
 									</div>
 
 									<SearchableCombobox

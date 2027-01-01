@@ -27,7 +27,9 @@ export const useExtTranslation = () => {
 
 	const t: TranslateFn = useCallback(
 		(key, params) => {
-			const extRaw = EXT_CATALOGS[locale]?.[key];
+			const catalog = EXT_CATALOGS[locale];
+			const extRaw =
+				catalog && Object.hasOwn(catalog, key) ? catalog[key] : undefined;
 			if (extRaw && extRaw.length > 0) {
 				return interpolate(extRaw, params);
 			}

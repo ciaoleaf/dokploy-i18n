@@ -1,30 +1,21 @@
 import { z } from "zod";
-
-const ARG_KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
+import {
+	EXT_VARIABLE_KEY,
+	isSafePatchPath,
+	normalizePatchPath,
+} from "../shared";
 
 const extPatchEntityTypeSchema = z.enum(["application", "compose"]);
 export type ExtPatchEntityType = z.infer<typeof extPatchEntityTypeSchema>;
-
-const normalizeRelativePatchPath = (raw: string): string =>
-	raw
-		.trim()
-		.replace(/\\/g, "/")
-		.replace(/^(\.\/)+/, "");
-
-const isSafeRelativePatchPath = (path: string): boolean =>
-	path.length > 0 &&
-	!path.startsWith("/") &&
-	!/[\0\r\n]/.test(path) &&
-	!path.split("/").some((seg) => seg === "" || seg === "." || seg === "..");
 
 const safeRelativePath = z
 	.string()
 	.trim()
 	.min(1)
 	.max(255)
-	.transform(normalizeRelativePatchPath)
+	.transform(normalizePatchPath)
 	.refine(
-		isSafeRelativePatchPath,
+		isSafePatchPath,
 		"File path must be a valid relative path without '..'",
 	);
 
@@ -32,9 +23,9 @@ const optionalSafeRelativePath = z
 	.string()
 	.trim()
 	.max(255)
-	.transform(normalizeRelativePatchPath)
+	.transform(normalizePatchPath)
 	.refine(
-		(path) => path === "" || isSafeRelativePatchPath(path),
+		(path) => path === "" || isSafePatchPath(path),
 		"File path must be a valid relative path without '..'",
 	);
 
@@ -44,7 +35,7 @@ const extTemplateVariableSchema = z.object({
 		.trim()
 		.min(1)
 		.max(64)
-		.regex(ARG_KEY_REGEX, "Invalid variable key"),
+		.regex(EXT_VARIABLE_KEY, "Invalid variable key"),
 	label: z.string().trim().min(1).max(80),
 	description: z.string().trim().max(300).default(""),
 	defaultValue: z.string().max(1000).default(""),

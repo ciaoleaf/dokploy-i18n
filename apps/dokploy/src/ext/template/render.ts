@@ -1,18 +1,13 @@
+import { normalizePatchPath } from "@dokploy/server/ext/shared";
+
+export {
+	isSafePatchPath,
+	normalizePatchPath,
+} from "@dokploy/server/ext/shared";
+
 type ExtEditorLanguage = "yaml" | "json" | "properties" | "shell" | "css";
 
 const EXT_TEMPLATE_BUILTIN_KEYS = new Set(["SERVICE_NAME", "APP_NAME"]);
-
-export const normalizePatchPath = (raw: string): string =>
-	raw
-		.trim()
-		.replace(/\\/g, "/")
-		.replace(/^(\.\/)+/, "");
-
-export const isSafePatchPath = (path: string): boolean =>
-	path.length > 0 &&
-	!path.startsWith("/") &&
-	!/[\0\r\n]/.test(path) &&
-	!path.split("/").some((seg) => seg === "" || seg === "." || seg === "..");
 
 const getBaseFileName = (filePath: string): string => {
 	const normalized = normalizePatchPath(filePath);

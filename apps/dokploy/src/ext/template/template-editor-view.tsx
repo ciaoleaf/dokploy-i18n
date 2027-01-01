@@ -1,3 +1,4 @@
+import { EXT_VARIABLE_KEY } from "@dokploy/server/ext/shared";
 import {
 	ArrowDown,
 	ArrowLeft,
@@ -38,7 +39,6 @@ import {
 	renderExtTemplate,
 } from "./render";
 
-const TEMPLATE_KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const DISABLE_COMPLETION = () => null;
 
 interface TemplateVariableDraft {
@@ -247,7 +247,7 @@ export const TemplateEditView = ({
 		const trimmedKey = item.key.trim();
 		return (
 			!trimmedKey ||
-			!TEMPLATE_KEY_REGEX.test(trimmedKey) ||
+			!EXT_VARIABLE_KEY.test(trimmedKey) ||
 			(keyCounts.get(trimmedKey) ?? 0) > 1 ||
 			!item.label.trim()
 		);
@@ -528,7 +528,7 @@ export const TemplateEditView = ({
 								const trimmedKey = item.key.trim();
 								const keyMissing = !trimmedKey;
 								const keyFormatInvalid =
-									!keyMissing && !TEMPLATE_KEY_REGEX.test(trimmedKey);
+									!keyMissing && !EXT_VARIABLE_KEY.test(trimmedKey);
 								const keyDuplicate =
 									!keyMissing && (keyCounts.get(trimmedKey) ?? 0) > 1;
 								const keyHasError =

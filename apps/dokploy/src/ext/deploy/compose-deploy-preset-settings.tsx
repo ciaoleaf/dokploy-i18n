@@ -1,3 +1,7 @@
+import {
+	EXT_DEFAULT_ARG_KEY,
+	EXT_VARIABLE_KEY,
+} from "@dokploy/server/ext/shared";
 import { Pencil, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -11,9 +15,6 @@ import { useExtTranslation } from "~/ext/i18n";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 
-const DEFAULT_ARG_KEY = "MAVEN_PROFILE";
-const ARG_KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
 interface Props {
 	composeId: string;
 }
@@ -24,16 +25,21 @@ export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 	const { data: permissions, isLoading: permissionsLoading } =
 		api.user.getPermissions.useQuery();
 	const canEdit = permissions?.service.read && permissions.service.create;
-	const { data: config, isLoading: configLoading } =
-		api.extDeploy.getConfig.useQuery(
-			{ composeId },
-			{ enabled: !!composeId && !!canEdit },
-		);
+	const {
+		data: config,
+		isLoading: configLoading,
+		isError,
+		refetch,
+		isFetching,
+	} = api.extDeploy.getConfig.useQuery(
+		{ composeId },
+		{ enabled: !!composeId && !!canEdit },
+	);
 	const saveConfig = api.extDeploy.saveConfig.useMutation();
 
 	const [editing, setEditing] = useState(false);
 	const [draftEnabled, setDraftEnabled] = useState<boolean | null>(null);
-	const [draftArgKey, setDraftArgKey] = useState(DEFAULT_ARG_KEY);
+	const [draftArgKey, setDraftArgKey] = useState(EXT_DEFAULT_ARG_KEY);
 	const [draftPresets, setDraftPresets] = useState<string[]>([]);
 	const [newPresetInput, setNewPresetInput] = useState("");
 
@@ -62,16 +68,31 @@ export const ExtComposeDeployPresetSettings = ({ composeId }: Props) => {
 		);
 	}
 
+	if (canEdit && isError) {
+		return (
+			<div role="alert" className="flex items-center justify-between gap-2">
+				{t("Failed to load deployment settings")}
+				<Button
+					type="button"
+					variant="outline"
+					disabled={isFetching}
+					onClick={() => refetch()}
+				>
+					{t("Retry")}
+				</Button>
+			</div>
+		);
+	}
 	if (!canEdit || !config) {
 		return null;
 	}
 
 	const enabled = draftEnabled ?? config.enabled;
-	const savedArgKey = (config.argKey || DEFAULT_ARG_KEY).trim();
+	const savedArgKey = (config.argKey || EXT_DEFAULT_ARG_KEY).trim();
 	const savedPresets = config.presets ?? [];
 
 	const trimmedArgKey = draftArgKey.trim();
-	const isArgKeyValid = ARG_KEY_REGEX.test(trimmedArgKey);
+	const isArgKeyValid = EXT_VARIABLE_KEY.test(trimmedArgKey);
 
 	const appendPreset = (list: string[], raw: string) => {
 		const value = raw.trim();

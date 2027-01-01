@@ -1,14 +1,14 @@
 import { VALID_BRANCH_REGEX } from "@dokploy/server/utils/git-branch-validation";
 import { z } from "zod";
 
-export const EXT_DEFAULT_ARG_KEY = "MAVEN_PROFILE";
+import { EXT_DEFAULT_ARG_KEY, EXT_VARIABLE_KEY } from "../shared";
 
 const extDeployArgKeySchema = z
 	.string()
 	.trim()
 	.min(1, "Arg key is required")
 	.regex(
-		/^[A-Za-z_][A-Za-z0-9_]*$/,
+		EXT_VARIABLE_KEY,
 		"Arg key must be a valid variable name (letters, digits, underscores)",
 	);
 

@@ -2,7 +2,7 @@ import { boolean, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import { nanoid } from "nanoid";
 import { organization } from "../db/schema/account";
 import { compose } from "../db/schema/compose";
-import { EXT_DEFAULT_ARG_KEY } from "./deploy/types";
+import { EXT_DEFAULT_ARG_KEY } from "./shared";
 import type { ExtTemplateVariable } from "./template/types";
 
 /**

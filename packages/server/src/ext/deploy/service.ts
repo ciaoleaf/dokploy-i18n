@@ -12,6 +12,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { type ExtDeployProfile, extDeployProfiles } from "../schema";
+import { EXT_DEFAULT_ARG_KEY } from "../shared";
 import { extractArgValue, mergeKeyValueLines } from "./environment";
 import {
 	type ComposeGitFields,
@@ -21,7 +22,7 @@ import {
 	supportsComposeGitBranch,
 	validateOverrides,
 } from "./overrides";
-import { EXT_DEFAULT_ARG_KEY, type ExtDeployOverrides } from "./types";
+import type { ExtDeployOverrides } from "./types";
 
 export type { ExtDeployOverrides } from "./types";
 
