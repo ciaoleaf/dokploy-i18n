@@ -21,6 +21,7 @@ Keep the plugin import and registration in `apps/dokploy/vite.config.ts`. Change
   - `injections.ts` injects the provider, locale detection, fonts, form errors, switcher and audit formatters in memory.
   - `analyze.ts` extracts keys and rewrites UI expressions with Babel.
   - `contexts.ts` maps exact paths relative to `apps/dokploy/src` to component rules. For example, server validation uses `provision.Created` before falling back to `Created`.
+  - Dynamic `title`, `subtitle`, `description` and `label` values pass through unchanged by default. Add the exact expression (e.g. `section.label`) to the component’s `uiExpressions` only for known UI text. Keep user content out of this list. Run `extract.ts --verify` to detect stale entries.
   - `messages.ts` joins JSX fragments for translation. Reference each named rule in `contexts.ts`.
   - `extract.ts` manages catalogs. `verify.ts` checks component paths, message rules, syntax and injected code.
 - `apps/dokploy/src/i18n/`

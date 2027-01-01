@@ -81,12 +81,8 @@ const TRANSLATABLE_ATTRS = new Set([
 ]);
 const ALLOW_LOWERCASE_ATTRS = new Set(["noun", "plural"]);
 const DYNAMIC_PROP_NAMES = new Set([
-	"label",
-	"title",
-	"description",
 	"group",
 	"heading",
-	"subtitle",
 	"header",
 	"caption",
 	"emptyMessage",
@@ -357,7 +353,10 @@ export function analyze(source: string, file: string): Analysis {
 				const k2 = `{{0}} ${other}`;
 				if (!keys.has(k1)) keys.set(k1, line);
 				if (!keys.has(k2)) keys.set(k2, line);
-				const nSrc = code.slice(tpl.expressions[0].start, tpl.expressions[0].end);
+				const nSrc = code.slice(
+					tpl.expressions[0].start,
+					tpl.expressions[0].end,
+				);
 				const testSrc = code.slice(
 					tpl.expressions[1].test.start,
 					tpl.expressions[1].test.end,
@@ -434,8 +433,9 @@ export function analyze(source: string, file: string): Analysis {
 						if (!keys.has(innerKey)) keys.set(innerKey, line);
 						if (branch.expressions.length === 0) return call(innerKey, tName);
 						const innerArgs = branch.expressions
-							.map((e, i) =>
-								`"${i}": ${e.start != null && e.end != null ? code.slice(e.start, e.end) : '""'}`,
+							.map(
+								(e, i) =>
+									`"${i}": ${e.start != null && e.end != null ? code.slice(e.start, e.end) : '""'}`,
 							)
 							.join(", ");
 						const lead =
@@ -495,9 +495,16 @@ export function analyze(source: string, file: string): Analysis {
 		});
 	};
 
+	// Titles, descriptions and labels can also be user data. Match the
+	// whole expression in its component before translating those fields.
+	const isUiExpression = (expr: B.Node) =>
+		expr.start != null &&
+		expr.end != null &&
+		rules.uiExpressions?.includes(code.slice(expr.start, expr.end));
+
 	const isDynamicUiExpr = (expr: B.Node): boolean => {
+		if (isUiExpression(expr)) return true;
 		if (expr.type === "Identifier") {
-			if (expr.name === rules.literalBinding) return false;
 			return (
 				DYNAMIC_PROP_NAMES.has(expr.name) ||
 				rules.bindings?.includes(expr.name) === true
@@ -704,6 +711,14 @@ export function analyze(source: string, file: string): Analysis {
 				}
 				return null;
 			};
+			if (
+				expr.type === "LogicalExpression" &&
+				expr.operator === "??" &&
+				isUiExpression(expr.right)
+			) {
+				wrapDynamicExpr(expr.right);
+				return;
+			}
 			const joined = rules.joinedAttr ? unwrapJoinedArray(expr) : null;
 			if (joined) {
 				for (const el of joined.elements) {

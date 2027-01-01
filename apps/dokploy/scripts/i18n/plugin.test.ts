@@ -64,12 +64,12 @@ test("extract both service tab labels and translate them at render time", () => 
 		"components/dashboard/project/service-panel.tsx",
 	);
 	const code = `export const ServicePanel = ({ hasSource }) => {
-		const tab = { label: hasSource ? "General" : "Settings" };
-		return <button>{tab.label}</button>;
+		const section = { label: hasSource ? "General" : "Settings" };
+		return <button>{section.label}</button>;
 	};`;
 	const result = analyze(code, file);
 	assert.deepEqual([...result.keys.keys()], ["General", "Settings"]);
-	assert.match(result.apply() ?? "", /__t\(__v\).*\(tab\.label\)/);
+	assert.match(result.apply() ?? "", /__t\(__v\).*\(section\.label\)/);
 });
 
 test("extract visible titles but skip CSS in classNames", () => {
@@ -97,4 +97,57 @@ test("translate project counts and bulk action results in their own components",
 	assert.ok(bulk.keys.has("started"));
 	assert.ok(bulk.keys.has("{{0}} service{{1}}"));
 	assert.match(bulk.apply() ?? "", /__tg\(__v\)/);
+});
+
+test("preserve user content even when it matches a catalog key", () => {
+	for (const [file, expression] of [
+		["dashboard/projects/project-card", "project.description"],
+		["dashboard/projects/projects-table", "project.description"],
+		["dashboard/projects/recent-deployments", "deployment.title"],
+		["dashboard/project/application-panel", "data?.description"],
+		["dashboard/project/service-panel", "description"],
+		["dashboard/application/deployments/show-deployment", "title"],
+		["dashboard/application/deployments/show-deployment", "subtitle"],
+		["dashboard/settings/certificates/show-certificates", "cert.label"],
+		["shared/user-picker", "option.label"],
+		["other", "record.label"],
+	] as const) {
+		const code = `export const Example = () => <span title={${expression}}>{${expression}}</span>`;
+		assert.equal(
+			transformWithI18n(
+				code,
+				path.join(sourceRoot, "components", `${file}.tsx`),
+			),
+			null,
+			file,
+		);
+	}
+});
+
+test("translate only deployment fallbacks", () => {
+	const dir = path.join(
+		sourceRoot,
+		"components/dashboard/application/deployments",
+	);
+	const list = transformWithI18n(
+		'export const Row = () => { const title = deployment.title?.trim() || "Deployment"; return <span>{title}</span>; }',
+		path.join(dir, "show-deployments.tsx"),
+	);
+	assert.ok(list?.includes('deployment.title?.trim() || __t("Deployment")'));
+	assert.ok(list?.includes("<span>{title}</span>"));
+	const modal = transformWithI18n(
+		"export const Modal = () => <Panel title={title ?? TITLES[type]} />",
+		path.join(dir, "show-deployments-modal.tsx"),
+	);
+	assert.match(modal ?? "", /title \?\? .*__t\(__v\).*\(TITLES\[type\]\)/);
+});
+
+test("catalog lookup ignores inherited object properties", async () => {
+	const { translate } = await import("../../src/i18n/index.tsx");
+	for (const locale of ["en", "zh-CN"] as const) {
+		for (const key of ["constructor", "toString", "__proto__"]) {
+			assert.equal(translate(locale, key), key);
+		}
+	}
+	assert.equal(translate("zh-CN", "Build"), "构建");
 });

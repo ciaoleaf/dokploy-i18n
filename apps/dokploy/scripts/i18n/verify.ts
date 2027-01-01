@@ -112,11 +112,18 @@ const checks = new Map<string, string[]>([
 	],
 	[
 		"components/dashboard/projects/projects-stats.tsx",
-		['__tg(count === 1 ? "{{0}} project" : "{{0}} projects"', '__tg("In {{0}}"'],
+		[
+			'__tg(count === 1 ? "{{0}} project" : "{{0}} projects"',
+			'__tg("In {{0}}"',
+		],
 	],
 	[
 		"components/dashboard/projects/server-summary.ts",
-		['__tg("No remote servers")', '__tg("All reachable")', '__tg("{{0}} " + state'],
+		[
+			'__tg("No remote servers")',
+			'__tg("All reachable")',
+			'__tg("{{0}} " + state',
+		],
 	],
 	[
 		"components/dashboard/infrastructure/server-card.tsx",
@@ -126,10 +133,7 @@ const checks = new Map<string, string[]>([
 		"components/dashboard/project/service-card-body.tsx",
 		["(kind)", '__t("Server: {{0}}"', "(state.label)"],
 	],
-	[
-		"components/dashboard/project/service-node.tsx",
-		['__t(", uses {{0}}"'],
-	],
+	["components/dashboard/project/service-node.tsx", ['__t(", uses {{0}}"']],
 	[
 		"components/proprietary/resource-limits/resource-limits-settings.tsx",
 		[
@@ -147,6 +151,7 @@ export function verify(files: string[]): number {
 	]);
 	const failures: string[] = [];
 	let messageCount = 0;
+	let expressionCount = 0;
 	for (const file of files) {
 		const name = sourcePath(file);
 		pending.delete(name);
@@ -162,6 +167,11 @@ export function verify(files: string[]): number {
 		}
 		try {
 			const out = transformWithI18n(code, file);
+			for (const expression of components[name]?.uiExpressions ?? []) {
+				expressionCount++;
+				if (!out?.includes(`: __v))(${expression})`))
+					fail(`missing UI translation for ${expression}`);
+			}
 			for (const needle of checks.get(name) ?? [])
 				if (!out?.includes(needle)) fail(`missing injected token ${needle}`);
 			parse(out ?? code, {
@@ -178,7 +188,7 @@ export function verify(files: string[]): number {
 	console.log(
 		failures.length
 			? `${failures.length} verification failure(s)`
-			: `OK: ${files.length} files, ${Object.keys(components).length} component rules, ${messageCount} message rules and ${checks.size} plugin checks verified`,
+			: `OK: ${files.length} files, ${Object.keys(components).length} component rules, ${expressionCount} UI expressions, ${messageCount} message rules and ${checks.size} plugin checks verified`,
 	);
 	return failures.length;
 }
