@@ -8,6 +8,22 @@ import { transformWithI18n } from "./vite-plugin.ts";
 
 const checks = new Map<string, string[]>([
 	[
+		"components/dashboard/project/service-actions.tsx",
+		[
+			'data-service-tool="Open terminal"',
+			"b.dataset.serviceTool === TRANSFER_LABEL",
+			"TOOL_ICONS[button.dataset.serviceTool",
+		],
+	],
+	[
+		"components/dashboard/project/service-panel.tsx",
+		['data-service-tool="Copy link"'],
+	],
+	[
+		"components/dashboard/shared/transfer-service.tsx",
+		['data-service-tool="Transfer to another server"'],
+	],
+	[
 		"components/shared/list-states.tsx",
 		['__t("{{0}} " + (count === 1 ? noun : plural)'],
 	],
@@ -149,6 +165,11 @@ export function verify(files: string[]): number {
 		...injections.keys(),
 		...checks.keys(),
 	]);
+	const stableSelectors = new Set(
+		Object.values(components).flatMap(({ selectorLabel }) =>
+			selectorLabel ? [`[aria-label="${selectorLabel}"]`] : [],
+		),
+	);
 	const failures: string[] = [];
 	let messageCount = 0;
 	let expressionCount = 0;
@@ -167,6 +188,13 @@ export function verify(files: string[]): number {
 		}
 		try {
 			const out = transformWithI18n(code, file);
+			// New selectors must not depend on translated display strings.
+			for (const [selector] of (out ?? code).matchAll(
+				/\[(?:placeholder|aria-label|title|alt)\s*[*^$~|]?=\s*["'][^"'\n]+["']\]/g,
+			)) {
+				if (!stableSelectors.has(selector))
+					fail(`check locale-dependent selector ${selector}`);
+			}
 			for (const expression of components[name]?.uiExpressions ?? []) {
 				expressionCount++;
 				if (!out?.includes(`: __v))(${expression})`))
