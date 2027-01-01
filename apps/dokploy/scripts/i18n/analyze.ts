@@ -698,6 +698,13 @@ export function analyze(source: string, file: string): Analysis {
 			const expr = node.value.expression;
 			const unwrapJoinedArray = (e: B.Node): B.ArrayExpression | null => {
 				if (
+					e.type === "LogicalExpression" &&
+					e.operator === "||" &&
+					e.right.type === "Identifier" &&
+					e.right.name === "undefined"
+				)
+					return unwrapJoinedArray(e.left);
+				if (
 					e.type === "CallExpression" &&
 					e.callee.type === "MemberExpression" &&
 					e.callee.property.type === "Identifier" &&

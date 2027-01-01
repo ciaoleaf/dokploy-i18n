@@ -12,6 +12,7 @@ export function sourcePath(id: string): string {
 	const relative = file.slice(prefix.length);
 	if (
 		relative.startsWith("i18n/") ||
+		relative === "lib/bundled-icons.ts" ||
 		relative.startsWith("ext/") ||
 		relative.endsWith("routeTree.gen.ts") ||
 		relative.split("/").includes("..")

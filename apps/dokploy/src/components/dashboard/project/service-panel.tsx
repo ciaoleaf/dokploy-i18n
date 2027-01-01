@@ -9,6 +9,7 @@ import { Button } from "~/components/ui/button";
 import { orderExtSettings } from "~/ext";
 import { useSoloCard } from "~/hooks/use-solo-card";
 import { cn } from "~/lib/utils";
+import { isDatabaseType } from "./database-deploy";
 import { HEADER_TOOLS, ServiceActions } from "./service-actions";
 import { ServiceBadge } from "./service-badge";
 import { useServiceLayout } from "./service-layout";
@@ -55,12 +56,13 @@ export const ServicePanel = ({
 	const navigate = route.useNavigate();
 	const visible = sections.filter((s) => !s.hidden);
 	const settings = orderExtSettings(visible.filter((s) => s.settings));
-	const tabs = [
-		...(settings.length
-			? [{ id: "settings", label: "General", content: null }]
-			: []),
-		...visible.filter((s) => !s.settings),
-	];
+	const general = settings.length
+		? [{ id: "settings", label: "General", content: null, fill: false }]
+		: [];
+	const others = visible.filter((s) => !s.settings);
+	const tabs = isDatabaseType(service.type)
+		? [...others, ...general]
+		: [...general, ...others];
 	const settingsTarget = settings.find((s) => s.id === tab)?.id;
 	const current = settingsTarget
 		? "settings"

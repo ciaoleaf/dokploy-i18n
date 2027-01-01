@@ -128,9 +128,11 @@ export const components: Record<string, ComponentRules> = {
 		uiExpressions: ["label"],
 	},
 	"components/dashboard/infrastructure/server-card.tsx": {
-		uiExpressions: ["item.label", "label"],
-
-		variable: ["label", "role"],
+		uiExpressions: ["item.label", "label", "role", "note"],
+		variable: "label",
+	},
+	"components/dashboard/infrastructure/server-list.tsx": {
+		uiExpressions: ["role", "emptyNote"],
 	},
 	"components/dashboard/monitoring/container/metric-chart.tsx": {
 		uiExpressions: ["s.label", "title"],
@@ -207,7 +209,6 @@ export const components: Record<string, ComponentRules> = {
 	"components/dashboard/project/export-import/passphrase-fields.tsx": {
 		uiExpressions: ["label"],
 	},
-	"components/dashboard/project/project-page.tsx": { uiExpressions: ["label"] },
 	"components/dashboard/project/service-actions.tsx": {
 		uiExpressions: ["confirm?.description", "confirm?.label"],
 	},
@@ -222,7 +223,10 @@ export const components: Record<string, ComponentRules> = {
 	"components/dashboard/project/service-details.tsx": {
 		selectorLabel: "Service details",
 	},
-	"components/dashboard/project/service-node.tsx": { attribute: "note" },
+	"components/dashboard/project/service-node.tsx": {
+		attribute: "note",
+		joinedAttr: true,
+	},
 	"components/dashboard/project/service-panel.tsx": {
 		uiExpressions: ["s.label", "section.label"],
 	},
@@ -543,6 +547,7 @@ export const components: Record<string, ComponentRules> = {
 	"components/shared/vault-import-dialog.tsx": {
 		messages: ["selected", "importSecrets"],
 	},
+	"components/shared/view-toggle.tsx": { uiExpressions: ["label"] },
 	"components/shared/view-all-dialog.tsx": {
 		uiExpressions: ["item.label", "title"],
 	},
