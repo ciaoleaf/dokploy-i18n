@@ -652,6 +652,11 @@ export function analyze(source: string, file: string): Analysis {
 		if ((!TRANSLATABLE_ATTRS.has(node.name.name) && !extraLabel) || !node.value)
 			return;
 		if (node.value.type === "StringLiteral") {
+			if (
+				node.name.name === "aria-label" &&
+				node.value.value === rules.selectorLabel
+			)
+				return;
 			const key = normalize(node.value.value);
 			const ok = ALLOW_LOWERCASE_ATTRS.has(node.name.name)
 				? hasWords(key)
