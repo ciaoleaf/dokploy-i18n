@@ -13,6 +13,7 @@
   - `injections.ts` 在构建时注入语言上下文、语言检测、字体、表单错误翻译、语言切换器和审计日志格式化逻辑。
   - `analyze.ts` 使用 Babel 提取词条并改写界面表达式。
   - `contexts.ts` 按相对于 `apps/dokploy/src` 的完整路径配置组件规则。例如，服务器校验页优先使用 `provision.Created`，未定义时回退到 `Created`。
+  - 动态的 `title`、`subtitle`、`description` 和 `label` 默认保留原值。只有确定为界面文案时，才将完整表达式（如 `section.label`）加入对应组件的 `uiExpressions`。不要加入用户数据。运行 `extract.ts --verify` 可检查失效的配置。
   - `messages.ts` 合并分散在 JSX 中的句子。在 `contexts.ts` 中为对应组件指定规则名。
   - `extract.ts` 管理词库，`verify.ts` 检查组件路径、文案合并规则、转换后的语法和注入结果。
 - `apps/dokploy/src/i18n/`（运行期代码与词库）

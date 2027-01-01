@@ -44,7 +44,8 @@ export const translate = (
 	key: string,
 	params?: TranslateParams,
 ): string => {
-	const raw = CATALOGS[locale]?.[key];
+	const catalog = CATALOGS[locale];
+	const raw = Object.hasOwn(catalog, key) ? catalog[key] : undefined;
 	const text = raw && raw.length > 0 ? raw : key;
 	return interpolate(text, params);
 };
