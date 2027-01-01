@@ -72,28 +72,23 @@ export const resolvePreferredEnvironmentId = (
 };
 
 /**
- * Resolves the active environment ID for a project page and remembers it in localStorage.
+ * The page already checks URL access. Only resolve a fallback when needed.
  */
 export const useExtProjectEnvironmentId = (
 	projectId: string,
 	environments: readonly ExtEnvironmentRef[] | undefined,
-	requestedEnvironmentId?: string,
+	validatedEnvironmentId?: string,
 ): string => {
 	const environmentId =
-		resolvePreferredEnvironmentId(
-			projectId,
-			environments,
-			requestedEnvironmentId,
-		) ?? "";
+		validatedEnvironmentId ??
+		resolvePreferredEnvironmentId(projectId, environments) ??
+		"";
+	const loaded = !!environments?.length;
 
 	useEffect(() => {
-		if (
-			environmentId &&
-			environments?.some((env) => env.environmentId === environmentId)
-		) {
+		if (loaded && environmentId)
 			setLastProjectEnvironmentId(projectId, environmentId);
-		}
-	}, [projectId, environmentId, environments]);
+	}, [projectId, environmentId, loaded]);
 
 	return environmentId;
 };

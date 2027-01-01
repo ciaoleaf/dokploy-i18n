@@ -13,7 +13,6 @@ const transform = (name: string) =>
 test("ignore runtime, generated code and other workspace packages", () => {
 	for (const file of [
 		"i18n/index.tsx",
-		"ext/deploy/deploy-service-dialog.tsx",
 		"routeTree.gen.ts",
 		"../node_modules/demo/src/view.tsx",
 		"../../../packages/server/src/view.tsx",

@@ -277,14 +277,11 @@ export const deployCompose = async ({
 		title: titleLog,
 		description: descriptionLog,
 	});
-	let formatDescription: ((description: string) => string) | undefined;
+	let prepared = null;
+
 	try {
-		({ compose, formatDescription } = await prepareExtComposeDeploy(
-			compose,
-			deployment.deploymentId,
-			descriptionLog,
-			extOverrides,
-		));
+		prepared = await prepareExtComposeDeploy(compose, deployment, extOverrides);
+		compose = prepared.compose;
 		const entity = {
 			...compose,
 			type: "compose" as const,
@@ -390,7 +387,7 @@ export const deployCompose = async ({
 		});
 		throw error;
 	} finally {
-		if (formatDescription && compose.sourceType !== "raw") {
+		if (prepared && compose.sourceType !== "raw") {
 			const commitInfo = await getGitCommitInfo({
 				...compose,
 				type: "compose",
@@ -398,7 +395,7 @@ export const deployCompose = async ({
 			if (commitInfo) {
 				await updateDeployment(deployment.deploymentId, {
 					title: commitInfo.message,
-					description: formatDescription(
+					description: prepared.formatDescription(
 						descriptionLog.startsWith("Tag: ")
 							? `${descriptionLog}\nCommit: ${commitInfo.hash}`
 							: `Commit: ${commitInfo.hash}`,
@@ -429,11 +426,7 @@ export const rebuildCompose = async ({
 	});
 
 	try {
-		({ compose } = await prepareExtComposeDeploy(
-			compose,
-			deployment.deploymentId,
-			descriptionLog,
-		));
+		compose = (await prepareExtComposeDeploy(compose, deployment)).compose;
 		let command = "set -e;";
 		if (compose.sourceType === "raw") {
 			command += getCreateComposeFileCommand(compose);

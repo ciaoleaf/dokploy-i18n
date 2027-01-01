@@ -57,19 +57,12 @@ interface ExtCanvasConfirm {
 	action: string;
 }
 
-export const isExtComposeDeployConfirm = (
-	confirm: ExtCanvasConfirm | null | undefined,
-): confirm is ExtCanvasConfirm =>
-	confirm?.action === "deploy" && confirm.service.type === "compose";
-
-export const ExtCanvasDeployDialog = ({
-	confirm,
-	onClose,
-}: {
-	confirm: ExtCanvasConfirm | null;
-	onClose: () => void;
-}) => {
-	if (!isExtComposeDeployConfirm(confirm)) return null;
+export const renderExtCanvasDeployDialog = (
+	confirm: ExtCanvasConfirm | null,
+	onClose: () => void,
+) => {
+	if (confirm?.action !== "deploy" || confirm.service.type !== "compose")
+		return null;
 	return (
 		<ExtDeployServiceDialog
 			key={confirm.service.id}

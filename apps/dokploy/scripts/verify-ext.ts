@@ -25,6 +25,7 @@ import { resolvePreferredEnvironmentId } from "../src/ext/project/last-environme
 import { orderExtSettings } from "../src/ext/project/order-settings";
 import { renderExtTemplate } from "../src/ext/template/render";
 import { appRoot, sourcePath } from "./i18n/source";
+import { transformWithI18n } from "./i18n/vite-plugin";
 
 test("extension entry points remain connected after upstream merges", () => {
 	const dashboard = "src/components/dashboard/";
@@ -42,8 +43,10 @@ test("extension entry points remain connected after upstream merges", () => {
 			"<ExtPatchTemplateDialog",
 		],
 		[`${dashboard}compose/general/show.tsx`, "<ExtComposeDeployPresetSettings"],
-		[`${dashboard}project/use-node-actions.tsx`, "<ExtCanvasDeployDialog"],
-		[`${dashboard}project/use-node-actions.tsx`, "isExtComposeDeployConfirm("],
+		[
+			`${dashboard}project/use-node-actions.tsx`,
+			"renderExtCanvasDeployDialog(",
+		],
 		[`${dashboard}project/canvas.tsx`, "useNodeActions("],
 		[`${dashboard}project/services-grid.tsx`, "useNodeActions("],
 		[`${dashboard}project/project-page.tsx`, "useExtProjectEnvironmentId("],
@@ -62,6 +65,13 @@ test("extension entry points remain connected after upstream merges", () => {
 
 test("extension translations are isolated, complete and preserve placeholders", () => {
 	const root = path.join(appRoot, "src/ext");
+	assert.equal(
+		transformWithI18n(
+			"export const Example = () => <span>Created</span>",
+			path.join(root, "deploy/deploy-service-dialog.tsx"),
+		),
+		null,
+	);
 	const keys = new Set<string>();
 	const placeholders = (s: string) => s.match(/{{[^{}]+}}/g)?.sort() ?? [];
 	for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
@@ -211,6 +221,7 @@ test("project prefers URL, then remembered environment, then default even when s
 			},
 		});
 		assert.equal(resolvePreferredEnvironmentId("p", envs, "b"), "b");
+		assert.equal(resolvePreferredEnvironmentId("p", envs, "missing"), "a");
 		assert.equal(resolvePreferredEnvironmentId("p", envs), "a");
 		saved = "deleted";
 		assert.equal(resolvePreferredEnvironmentId("p", envs), "b");

@@ -10,7 +10,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
-import { ExtCanvasDeployDialog, isExtComposeDeployConfirm } from "~/ext";
+import { renderExtCanvasDeployDialog } from "~/ext";
 import { api } from "~/utils/api";
 import { useServiceActions } from "~/utils/hooks/use-service-actions";
 import { DeleteServiceDialog } from "./delete-service";
@@ -52,6 +52,9 @@ export const useNodeActions = (environmentId: string) => {
 		setConfirm({ service, action });
 	};
 
+	const deployDialog = renderExtCanvasDeployDialog(confirm, () =>
+		setConfirm(null),
+	);
 	const dialog = (
 		<>
 			{deleting && (
@@ -61,12 +64,9 @@ export const useNodeActions = (environmentId: string) => {
 					onOpenChange={(open) => !open && setDeleting(null)}
 				/>
 			)}
-			<ExtCanvasDeployDialog
-				confirm={confirm}
-				onClose={() => setConfirm(null)}
-			/>
+			{deployDialog}
 			<AlertDialog
-				open={!!confirm && !isExtComposeDeployConfirm(confirm)}
+				open={!!confirm && !deployDialog}
 				onOpenChange={(open) => !open && setConfirm(null)}
 			>
 				<AlertDialogContent>

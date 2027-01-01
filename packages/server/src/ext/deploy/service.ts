@@ -87,8 +87,7 @@ export const prepareExtComposeDeploy = async <
 	},
 >(
 	composeEntity: T,
-	deploymentId: string,
-	descriptionLog: string,
+	deployment: { deploymentId: string; description: string | null },
 	extOverrides?: ExtDeployOverrides,
 ) => {
 	const profile = await getExtDeployProfile(composeEntity.composeId);
@@ -111,9 +110,10 @@ export const prepareExtComposeDeploy = async <
 	const compose = applyExtComposeOverride(composeEntity, effectiveOverrides);
 	const formatDescription = (base: string) =>
 		formatExtDeployDescription(base, effectiveOverrides);
+	const descriptionLog = deployment.description ?? "";
 	const description = formatDescription(descriptionLog);
 	if (description !== descriptionLog)
-		await updateDeployment(deploymentId, { description });
+		await updateDeployment(deployment.deploymentId, { description });
 	return { compose, formatDescription };
 };
 

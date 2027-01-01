@@ -1,8 +1,7 @@
 export { ExtComposeDeployPresetSettings } from "./deploy/compose-deploy-preset-settings";
 export {
-	ExtCanvasDeployDialog,
 	ExtDeployServiceDialog,
-	isExtComposeDeployConfirm,
+	renderExtCanvasDeployDialog,
 } from "./deploy/deploy-service-dialog";
 export {
 	resolvePreferredEnvironmentId,
