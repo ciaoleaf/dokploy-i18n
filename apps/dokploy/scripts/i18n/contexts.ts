@@ -8,6 +8,7 @@ export interface ComponentRules {
 	uiExpressions?: string[];
 	variable?: string | string[];
 	attribute?: string;
+	selectorLabel?: string;
 	templateFallback?: string;
 	variableFallback?: string;
 	messages?: MessageRule[];
@@ -216,6 +217,10 @@ export const components: Record<string, ComponentRules> = {
 		bindings: ["kind"],
 		conditionalLabels: true,
 		joinedAttr: true,
+	},
+	// Both canvas auto-pan and deployment logs locate the panel by its aria-label.
+	"components/dashboard/project/service-details.tsx": {
+		selectorLabel: "Service details",
 	},
 	"components/dashboard/project/service-node.tsx": { attribute: "note" },
 	"components/dashboard/project/service-panel.tsx": {

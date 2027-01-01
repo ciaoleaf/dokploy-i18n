@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { analyze } from "./analyze.ts";
@@ -19,6 +20,21 @@ test("ignore runtime, generated code and other workspace packages", () => {
 	]) {
 		assert.equal(transform(file), null);
 	}
+});
+
+test("service panel labels remain selectable by the canvas and deployment logs", () => {
+	const file = path.resolve(
+		sourceRoot,
+		"components/dashboard/project/service-details.tsx",
+	);
+	const source = readFileSync(file, "utf8");
+	const output = transformWithI18n(source, file) ?? source;
+	assert.equal(output.match(/aria-label="Service details"/g)?.length, 2);
+	const example =
+		'export const Example = () => <button aria-label="Close" title="Service details" />';
+	const translated = transformWithI18n(example, file);
+	assert.match(translated ?? "", /aria-label=\{__t\("Close"\)\}/);
+	assert.match(translated ?? "", /title=\{__t\("Service details"\)\}/);
 });
 
 test("a same-named component cannot inherit another component's scope", () => {
