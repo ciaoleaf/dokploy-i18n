@@ -211,6 +211,44 @@ const patchAuditLabels = (code: string) =>
 		},
 	]);
 
+// The Add button and input share a row. A document-wide placeholder lookup
+// breaks after translation and may also pick another open form.
+const patchWatchPath = (code: string) =>
+	applyAtomicPatch("watch path", code, "", [
+		{
+			name: "Add button input lookup",
+			matches: 1,
+			pattern:
+				/onClick=\{\(\) => \{\s*const input = document\.querySelector\(\s*'input\[placeholder\*?="Enter a path[^"]*"\]',?\s*\) as HTMLInputElement;/g,
+			replacement:
+				'onClick={(event) => {\nconst input = event.currentTarget.parentElement?.querySelector("input");\nif (!input) return;',
+		},
+	]);
+
+// The compact menu reads the accessible label for display, but needs the
+// original tool key to select its icon and place the transfer action.
+const serviceTool = (label: string): PatchRule => ({
+	name: label,
+	matches: 1,
+	pattern: new RegExp(`aria-label="${label}"`, "g"),
+	replacement: `data-service-tool="${label}" $&`,
+});
+
+const patchServiceActions = (code: string) =>
+	applyAtomicPatch("service actions", code, "", [
+		serviceTool("Open terminal"),
+		{
+			name: "transfer group",
+			pattern: /b\.ariaLabel === TRANSFER_LABEL/,
+			replacement: "b.dataset.serviceTool === TRANSFER_LABEL",
+		},
+		{
+			name: "tool icon",
+			pattern: /TOOL_ICONS\[button\.ariaLabel/,
+			replacement: "TOOL_ICONS[button.dataset.serviceTool",
+		},
+	]);
+
 // These are the only structural changes made in memory during a build.
 export const injections = new Map<string, (code: string) => string>([
 	["routes/__root.tsx", patchRootRoute],
@@ -218,4 +256,28 @@ export const injections = new Map<string, (code: string) => string>([
 	["components/layouts/account-menu.tsx", patchAccountMenu],
 	["components/layouts/onboarding-layout.tsx", patchOnboardingLayout],
 	["components/proprietary/audit-logs/labels.ts", patchAuditLabels],
+	["components/dashboard/project/service-actions.tsx", patchServiceActions],
+	[
+		"components/dashboard/project/service-panel.tsx",
+		(code) =>
+			applyAtomicPatch("service panel", code, "", [serviceTool("Copy link")]),
+	],
+	[
+		"components/dashboard/shared/transfer-service.tsx",
+		(code) =>
+			applyAtomicPatch("transfer service", code, "", [
+				serviceTool("Transfer to another server"),
+			]),
+	],
 ]);
+
+for (const provider of ["git", "github", "gitlab", "bitbucket", "gitea"]) {
+	injections.set(
+		`components/dashboard/application/general/generic/save-${provider}-provider.tsx`,
+		patchWatchPath,
+	);
+	injections.set(
+		`components/dashboard/compose/general/generic/save-${provider}-provider-compose.tsx`,
+		patchWatchPath,
+	);
+}

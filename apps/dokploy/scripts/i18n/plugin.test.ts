@@ -166,3 +166,43 @@ test("catalog lookup ignores inherited object properties", async () => {
 	}
 	assert.equal(translate("zh-CN", "Build"), "构建");
 });
+
+const dashboardOutput = (name: string) => {
+	const file = path.join(sourceRoot, "components/dashboard", name);
+	const code = readFileSync(file, "utf8");
+	return transformWithI18n(code, file) ?? code;
+};
+
+test("watch path buttons use their own input regardless of the translated placeholder", () => {
+	for (const kind of ["application", "compose"]) {
+		for (const provider of ["git", "github", "gitlab", "bitbucket", "gitea"]) {
+			const suffix = kind === "compose" ? "-compose" : "";
+			const file = `${kind}/general/generic/save-${provider}-provider${suffix}.tsx`;
+			const out = dashboardOutput(file);
+			assert.match(out, /placeholder=\{__t\("Enter a path to watch/, file);
+			assert.ok(
+				out.includes(
+					'event.currentTarget.parentElement?.querySelector("input")',
+				),
+				file,
+			);
+			assert.doesNotMatch(out, /input\[placeholder/, file);
+		}
+	}
+});
+
+test("service tools keep their icon and group keys while exposing localized labels", () => {
+	for (const [file, label] of [
+		["project/service-actions.tsx", "Open terminal"],
+		["project/service-panel.tsx", "Copy link"],
+		["shared/transfer-service.tsx", "Transfer to another server"],
+	] as const) {
+		const out = dashboardOutput(file);
+		assert.ok(out.includes(`data-service-tool="${label}"`), file);
+		assert.ok(out.includes(`aria-label={__t("${label}")}`), file);
+	}
+	const menu = dashboardOutput("project/service-actions.tsx");
+	assert.ok(menu.includes("b.dataset.serviceTool === TRANSFER_LABEL"));
+	assert.ok(menu.includes('TOOL_ICONS[button.dataset.serviceTool ?? ""]'));
+	assert.ok(menu.includes("{button.ariaLabel}"));
+});
