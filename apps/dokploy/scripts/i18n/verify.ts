@@ -143,13 +143,16 @@ const checks = new Map<string, string[]>([
 	],
 	[
 		"components/dashboard/infrastructure/server-card.tsx",
-		['__t("Local")', '__t("Remote")', '__t("Reachable")'],
+		["(role)", "(note)", '__t("Reachable")'],
 	],
 	[
 		"components/dashboard/project/service-card-body.tsx",
 		["(kind)", '__t("Server: {{0}}"', "(state.label)"],
 	],
-	["components/dashboard/project/service-node.tsx", ['__t(", uses {{0}}"']],
+	[
+		"components/dashboard/project/service-node.tsx",
+		['__t(", selected")', '__t(", uses {{0}}"'],
+	],
 	[
 		"components/proprietary/resource-limits/resource-limits-settings.tsx",
 		[
